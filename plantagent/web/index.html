@@ -41,6 +41,7 @@
 </main>
 
 <div id="app" class="app" data-pane="chat" hidden>
+  <a class="skip" href="#text">Skip to the message box</a>
   <header class="top">
     <svg id="avatar" class="leaf" aria-hidden="true"><use href="#leaf"/></svg>
     <div class="who">
@@ -50,6 +51,10 @@
     <div class="usage" id="usage" hidden>
       <div class="meter" role="progressbar" aria-label="Calls used today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
       <p id="usage-text" class="soft small"></p>
+    </div>
+    <div class="header-actions">
+      <button type="button" id="btn-think" class="quiet">Quiet moment</button>
+      <button type="button" id="btn-sleep" class="quiet">Sleep now</button>
     </div>
   </header>
 
@@ -74,23 +79,28 @@
     </section>
 
     <section id="inside" class="inside" aria-label="Inside your plant's world">
-      <div class="tabs" role="tablist" aria-label="Views">
+      <div class="groups" role="tablist" aria-label="Sections">
+        <button role="tab" id="grp-activity" data-group="activity" aria-selected="true">Activity</button>
+        <button role="tab" id="grp-mind" data-group="mind" aria-selected="false">Their mind</button>
+        <button role="tab" id="grp-reading" data-group="reading" aria-selected="false">Reading</button>
+        <button role="tab" id="grp-making" data-group="making" aria-selected="false">Making</button>
+        <button role="tab" id="grp-wishes" data-group="wishes" aria-selected="false">Wishes <span id="wish-count" class="badge" hidden>0</span></button>
+        <button role="tab" id="grp-soil" data-group="soil" aria-selected="false">Soil</button>
+        <button role="tab" id="grp-settings" data-group="settings" aria-selected="false">Settings</button>
+      </div>
+      <div class="tabs" id="subtabs" role="tablist" aria-label="Pages" hidden>
         <button role="tab" id="tab-activity" data-tab="activity" aria-selected="true" aria-controls="panel-activity">Activity</button>
         <button role="tab" id="tab-diary" data-tab="diary" aria-selected="false" aria-controls="panel-diary">Diary</button>
         <button role="tab" id="tab-memory" data-tab="memory" aria-selected="false" aria-controls="panel-memory">Memory</button>
-        <button role="tab" id="tab-wishes" data-tab="wishes" aria-selected="false" aria-controls="panel-wishes">Wishes <span id="wish-count" class="badge" hidden>0</span></button>
-        <button role="tab" id="tab-projects" data-tab="projects" aria-selected="false" aria-controls="panel-projects">Projects</button>
-        <button role="tab" id="tab-art" data-tab="art" aria-selected="false" aria-controls="panel-art">Art</button>
+        <button role="tab" id="tab-notebook" data-tab="notebook" aria-selected="false" aria-controls="panel-notebook">Notebook</button>
+        <button role="tab" id="tab-about" data-tab="about" aria-selected="false" aria-controls="panel-about">About</button>
         <button role="tab" id="tab-library" data-tab="library" aria-selected="false" aria-controls="panel-library">Library</button>
         <button role="tab" id="tab-wikipedia" data-tab="wikipedia" aria-selected="false" aria-controls="panel-wikipedia">Wikipedia</button>
-        <button role="tab" id="tab-notebook" data-tab="notebook" aria-selected="false" aria-controls="panel-notebook">Notebook</button>
+        <button role="tab" id="tab-art" data-tab="art" aria-selected="false" aria-controls="panel-art">Art</button>
+        <button role="tab" id="tab-projects" data-tab="projects" aria-selected="false" aria-controls="panel-projects">Projects</button>
+        <button role="tab" id="tab-wishes" data-tab="wishes" aria-selected="false" aria-controls="panel-wishes">Wishes</button>
         <button role="tab" id="tab-soil" data-tab="soil" aria-selected="false" aria-controls="panel-soil">Soil</button>
-        <button role="tab" id="tab-about" data-tab="about" aria-selected="false" aria-controls="panel-about">About</button>
-      </div>
-      <div class="actions">
-        <button type="button" id="btn-think" class="quiet">Quiet moment</button>
-        <button type="button" id="btn-sleep" class="quiet">Sleep now</button>
-        <button type="button" id="btn-logout" class="quiet">Log out</button>
+        <button role="tab" id="tab-settings" data-tab="settings" aria-selected="false" aria-controls="panel-settings">Settings</button>
       </div>
       <div class="panels">
         <div id="panel-activity" role="tabpanel" aria-labelledby="tab-activity"></div>
@@ -104,6 +114,13 @@
         <div id="panel-soil" role="tabpanel" aria-labelledby="tab-soil" hidden></div>
         <div id="panel-notebook" role="tabpanel" aria-labelledby="tab-notebook" hidden></div>
         <div id="panel-about" role="tabpanel" aria-labelledby="tab-about" hidden></div>
+        <div id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+          <div id="settings-body"></div>
+          <div class="settings-foot">
+            <p class="soft small">Logging out here only logs out this browser.</p>
+            <button type="button" id="btn-logout" class="quiet">Log out</button>
+          </div>
+        </div>
       </div>
     </section>
   </div>
@@ -115,6 +132,10 @@
 </div>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="restarting" class="restarting" role="alertdialog" aria-modal="true" aria-labelledby="restarting-text" hidden>
+  <svg class="leaf big thinking" aria-hidden="true"><use href="#leaf"/></svg>
+  <p id="restarting-text">Restarting with your new settings. This page comes back by itself in a few seconds, and asks you to log in again.</p>
+</div>
 <script src="/static/app.js"></script>
 </body>
 </html>

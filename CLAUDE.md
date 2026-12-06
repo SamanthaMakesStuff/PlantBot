@@ -23,11 +23,13 @@ Only the Python standard library. Do not add dependencies to the main program. A
 
 ```
 run.py, serve.py            entry points (CLI chat and birth, web page + scheduler; serve.py --open opens the browser)
-*.bat, *.command            double-click files for beginners (Windows, Mac): set up, start, try with a pretend brain, set up drawing
+*.bat, *.command            double-click files for beginners (Windows, Mac): start, try with a pretend brain, set up drawing; Start and Try loop while serve.py exits with 3 (a restart)
 plantagent/
   agent.py                  birth, chat, think, sleep, reflection, action tags, lookups, notes, pictures
   brains.py                 Anthropic, Gemini, Ollama and Mock brains, BrainRouter, daily budget (usage.json)
-  config.py                 settings from .env (every setting has a default; .env.example is only a template)
+  config.py                 settings from .env (every setting has a default; .env.example is only a template; config.LOADED)
+  settings.py               the Settings section: a fixed list of settings, each checked, written to .env; restart; drawing setup
+  setup_page.py             the first-run setup page (brain, key, password, Wikipedia), on this computer only
   core.py                   CORE_VALUES, fixed in code
   memory.py                 plain-file memory, archive, notebook, activity feed, wishes, library, passage search
   senses.py                 what it can sense: the clock and an optional Flower Care soil sensor (reads data/sensors.json)
@@ -45,7 +47,7 @@ plantagent/
   pictures.py               picture markers ⟦n⟧, type/size sniffing, PNG builder, Collector
   wikipedia.py              en.wikipedia.org lookups, fetched by the program
   plants.json               28 varieties and their B&Q products
-  web/                      index.html, style.css, app.js (no inline script or style, no CDN)
+  web/                      index.html, style.css, app.js, setup.html, setup.js (no inline script or style, no CDN)
 deploy/install_service.sh   systemd service for a Raspberry Pi (install_sensor_service.sh for the sensor reader)
 art/                        the drawing medium in its own venv (numpy + Pillow; setup.sh or "Set up drawing"): medium/, medium_cli.py
 sensors/                    flowercare.py (Bluetooth soil sensor reader, own venv with bleak) and setup.sh
@@ -86,6 +88,9 @@ Data lives in `data/` (never committed): `persona.json`, `persona_baseline.json`
 - **Drawing:** a medium, not a style. Never add palettes, line-weight rules, subject-specific code, post-processing, style scoring or mood-to-mark mappings. The medium (`art/medium`, numpy + Pillow in `art/.venv`, run as a subprocess) simulates paper grain (never drawn: the sheet is plain), pencil grades 9H to 9B, charcoal, ink, a bristle brush, watercolour, eraser and smudge, in any colour (hex or the 148 standard names). `[[draw: subject]]` queues a session the scheduler runs one round per tick (never during a chat or at night); each round the plant sees the newest canvas and sends a JSON object of strokes. Sketchbook, reflections, lessons, style notes (rewritten every few drawings), techniques (data only, `ast`-checked sums), experiments, variation studies, practice, continuing a drawing, and three workshop sets with plain-words feedback on placement and tone only. Finishing a drawing lifts mood and energy.
 - **Upgrades:** `agent.settle_in()` is the hook for one-off changes to existing plants' data, each run once (recorded in `feelings.json` under `settled`).
 - **A failed brain call leaves no trace.** The user message is logged only after success, and failed uploads are discarded.
+- **First run (no terminal, no Notepad):** `setup_page.needs_setup(cfg)` is true without a password of 8+ characters or without a key for an anthropic/gemini brain. Then `serve.py` runs `run_setup` instead of the plant's page: it copies `.env.example` to `.env` if missing, binds 127.0.0.1 only and also refuses any request whose client isn't loopback or whose Host header isn't localhost/127.0.0.1/[::1] (DNS rebinding). It serves only setup.html, setup.js, style.css, `GET/POST /api/setup` (JSON only, size-capped; keys never returned, only whether one is saved) and 503 on `/api/state`. It can only set the brain, its key, the password and Wikipedia; saving restarts and the plant is born. A brain error at start or a failed birth returns to the setup page with the reason. `--mock` never shows it.
+- **Navigation:** section pills (`.groups`: Activity, Their mind, Reading, Making, Wishes, Soil, Settings) and, in sections with more than one page, tabs (`#subtabs`): Their mind = Diary, Memory, Notebook, About; Reading = Library, Wikipedia; Making = Art, Projects (`GROUPS` in app.js). ARIA tablists with roving tabindex and arrow/Home/End keys; skip link to the message box; 3px brass focus rings; 44px touch targets on coarse pointers; the drawing viewer is a modal that keeps and returns focus. Quiet moment and Sleep now are in the header; Log out is in Settings.
+- **Settings section:** `settings.FIELDS` covers every setting the program reads, everyday groups first and open, rare ones folded, the brain and keys near the end. Only `NOT_ON_PAGE` is left off, each with a reason (password has its own form, data folder, web host and port, test switches, `PLANTBOT_LAUNCHER`). `tests/test_settings.py` scans the code and `.env.example` and fails if a setting is in neither list, so add new settings to `FIELDS`. Values are checked and written to the last matching line of `.env` (comments kept, mode 600, atomic). Keys are write-only; the activity feed names what changed, never a value. Changing the password needs the current one and logs other browsers out. `POST /api/restart` waits for `app.lock`, then: under the double-click launchers (`PLANTBOT_LAUNCHER=1`) or on Windows it exits with code 3 and the launcher starts it again; otherwise it re-executes itself without the variables that came from `.env` (`config.LOADED`). `POST /api/settings/drawing` builds `art/.venv` in the background. `serve.py --mock` uses `data_mock/settings.env` (`PLANT_ENV_FILE`), never the real `.env`.
 - **Frontend:** a round, peltate leaf avatar that pulses while thinking and droops when asleep; cool window-light greens with a brass accent; the plant speaks in a serif face, the interface in system sans; desktop two columns, mobile a bottom Chat / Inside bar; light and dark modes; reduced motion respected. Copy is sentence case and active voice, refers to the plant as "they", and errors say what happened and what to do without apologising.
 
 ## Ideas for the future
@@ -94,7 +99,7 @@ Data lives in `data/` (never committed): `persona.json`, `persona_baseline.json`
 2. **More websites, with approval:** Approve and Decline buttons at first, then an allowlist, fetched by the program, plain text, size and time limited, treated as untrusted.
 3. **Image generation,** approval-gated and capped.
 4. **Harder scans:** CCITT/JBIG2, CMYK and JPEG 2000 pictures are skipped today.
-5. **Polish:** a breakdown of the day's budget, a mood history, and a settings page so beginners never need to edit `.env`.
+5. **Polish:** a breakdown of the day's budget and a mood history.
 
 ## When you finish a change
 

@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import art
+from . import art, settings
 from .artist import WORKSHOP_SETS
 from .brains import BrainError, BudgetExceeded
 from .feelings import BIG
@@ -212,6 +212,10 @@ def make_handler(app: App):
                 if found is None:
                     return self._json(404, {"message": "That drawing isn't here any more."})
                 return self._send(200, found.read_bytes(), "image/png")
+            if path == "/api/settings":
+                out = settings.current()
+                out["drawing"] = {"available": art.available(), **settings.DRAWING}
+                return self._json(200, out)
             if path == "/api/timeline":
                 return self._json(200, {"text": app.mem.timeline()})
             if path == "/api/about":
@@ -412,6 +416,45 @@ def make_handler(app: App):
                                                 "to learn how your materials behave. You'll work through them in the "
                                                 "background, and you can go back to any of them later.")
                 return self._json(200, {"added": added})
+
+            if path == "/api/settings":
+                values = data.get("values")
+                if not isinstance(values, dict) or len(values) > len(settings.FIELDS):
+                    return self._json(400, {"message": "Send the settings as a list of names and values."})
+                try:
+                    changed = settings.write(values)
+                except settings.SettingsError as e:
+                    return self._json(400, {"message": str(e)})
+                if changed:  # the names only, never the values (a key could be one of them)
+                    app.mem.log("settings", "Your human changed settings: " + ", ".join(
+                        settings.FIELDS[k][1] for k in changed) + ". They take effect after a restart.")
+                return self._json(200, {"changed": changed})
+
+            if path == "/api/settings/password":
+                result = app.check_password(str(data.get("current", "")))
+                if result is None:
+                    return self._json(429, {"message": "Too many wrong passwords. Wait a few minutes."})
+                if not result:
+                    return self._json(403, {"message": "Your current password isn't right."})
+                try:
+                    settings.set_password(str(data.get("new", "")))
+                except settings.SettingsError as e:
+                    return self._json(400, {"message": str(e)})
+                app.password = str(data.get("new", ""))
+                app.sessions = {self._token()}  # other logged-in browsers have to log in again
+                app.mem.log("settings", "Your human changed the web page password")
+                return self._json(200, {"ok": True})
+
+            if path == "/api/settings/drawing":
+                if art.available():
+                    return self._json(200, {"state": "done", "message": "The drawing tools are already set up."})
+                settings.setup_drawing()
+                return self._json(200, dict(settings.DRAWING))
+
+            if path == "/api/restart":
+                app.mem.log("settings", "Restarting, so new settings take effect")
+                settings.restart(lock=app.lock)
+                return self._json(200, {"message": "Restarting. The page will come back in a few seconds."})
 
             if path == "/api/seen":  # their human has read what they wrote to them
                 app.agent.feelings.seen()

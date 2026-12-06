@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Set up PlantBot</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="leaf" viewBox="0 0 64 64">
+      <defs>
+        <radialGradient id="leafGrad" cx="42%" cy="38%" r="68%">
+          <stop offset="0" class="g0"/>
+          <stop offset="1" class="g1"/>
+        </radialGradient>
+      </defs>
+      <circle cx="32" cy="32" r="29" fill="url(#leafGrad)"/>
+      <g class="veins" fill="none" stroke-linecap="round">
+        <path d="M32 32 L56 32"/><path d="M32 32 L49 49"/><path d="M32 32 L32 56"/><path d="M32 32 L15 49"/>
+        <path d="M32 32 L8 32"/><path d="M32 32 L15 15"/><path d="M32 32 L32 8"/><path d="M32 32 L49 15"/>
+      </g>
+      <circle cx="32" cy="32" r="3.2" class="stalk"/>
+    </symbol>
+  </defs>
+</svg>
+
+<main class="setup">
+  <svg class="leaf big" aria-hidden="true"><use href="#leaf"/></svg>
+  <h1>Set up your plant</h1>
+  <p class="soft">Three things, then your plant is born. You only do this once.</p>
+  <p id="problem" class="error" role="alert"></p>
+
+  <form id="setup-form" class="settings">
+    <fieldset class="setting-group">
+      <legend>1. Choose a brain</legend>
+      <div class="choices">
+        <label class="choice"><input type="radio" name="brain" value="anthropic" checked> <span><strong>Claude</strong>, by Anthropic (recommended). Needs a key and a little prepaid credit.</span></label>
+        <label class="choice"><input type="radio" name="brain" value="gemini"> <span><strong>Gemini</strong>, by Google. Has a free option.</span></label>
+        <label class="choice"><input type="radio" name="brain" value="ollama"> <span><strong>Ollama</strong>, a free model on this computer. Install Ollama first; slower.</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset class="setting-group" id="key-group">
+      <legend>2. Paste your key</legend>
+      <div class="field">
+        <label for="key" id="key-label">Claude key</label>
+        <input id="key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-help">
+        <p id="key-help" class="soft small">Get one at platform.claude.com, under API Keys. It starts sk-ant-. It's saved on this computer only and never shown again.</p>
+      </div>
+    </fieldset>
+
+    <fieldset class="setting-group">
+      <legend>3. Choose a password for your plant's page</legend>
+      <div class="field">
+        <label for="password">Password (at least 8 characters)</label>
+        <input id="password" type="password" autocomplete="new-password" required minlength="8">
+      </div>
+      <div class="field">
+        <label for="again">The same password again</label>
+        <input id="again" type="password" autocomplete="new-password" required minlength="8">
+      </div>
+    </fieldset>
+
+    <label class="choice"><input type="checkbox" id="wikipedia"> <span>Let my plant look things up on Wikipedia (you can change this later in Settings).</span></label>
+
+    <div class="row">
+      <button type="submit" class="primary" id="save">Save and wake my plant</button>
+    </div>
+  </form>
+</main>
+
+<div id="restarting" class="restarting" role="alertdialog" aria-modal="true" aria-labelledby="restarting-text" hidden>
+  <svg class="leaf big thinking" aria-hidden="true"><use href="#leaf"/></svg>
+  <p id="restarting-text">Your plant is waking up and choosing what it is. This takes a few seconds; then you'll log in with your new password.</p>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/static/setup.js"></script>
+</body>
+</html>

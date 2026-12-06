@@ -4,17 +4,37 @@ Everything your plant can do, and how to look after it. For installing and first
 
 ## The web page
 
-**Start PlantBot** (or `python3 serve.py`) starts a private web page with your plant's chat on one side and an **Inside** panel on the other (on a phone, use the Chat / Inside bar at the bottom). The Inside panel has these tabs:
+**Start PlantBot** (or `python3 serve.py`) starts a private web page with your plant's chat on one side and an **Inside** panel on the other (on a phone, use the Chat / Inside bar at the bottom). The very first time, before your plant has a brain and a password, it shows a **Set up your plant** page instead (on the computer PlantBot runs on only): choose a brain, paste your key, choose a password, and your plant is born.
 
-- **Activity:** everything your plant does, as it happens: memories, diary entries, wishes, reading, looking things up, growing, and any problems.
-- **Diary**, **Memory** and **Wishes:** its private diary, the things it remembers (with the last seven days by date at the top), and what it would like. On the Wishes tab you decide: **Say yes** or **Not now**, and later **Mark as ready** once you've built what it wished for.
-- **Projects:** its own projects and hobbies, with a note each time it works on one, and how its goals have changed. You can **Pause for two weeks** or **Pick up again**.
-- **Art:** its drawings and paintings (see Drawing below).
-- **Library:** the documents and pictures you've shared, each with your plant's own one-line summary and how far it has read, plus its bookshelf.
-- **Wikipedia:** every article it has read (if you've turned Wikipedia on), with its notes.
+The Inside panel has a row of sections. Sections with more than one page show a second row of tabs, and each section remembers the page you were last on. Everything works with the keyboard too (arrow keys move between tabs).
+
+- **Activity:** everything your plant does, as it happens: memories, diary entries, wishes, reading, looking things up, growing, settings changes, and any problems.
+- **Their mind:**
+  - **Diary:** its private diary.
+  - **Memory:** the things it remembers, with the last seven days by date at the top.
+  - **Notebook:** its learning notebook (see below).
+  - **About:** who your plant is: what it chose when it was born and what it has changed about itself since.
+- **Reading:**
+  - **Library:** the documents and pictures you've shared, each with your plant's own one-line summary and how far it has read, plus its bookshelf.
+  - **Wikipedia:** every article it has read (if you've turned Wikipedia on), with its notes.
+- **Making:**
+  - **Art:** its drawings and paintings (see Drawing below).
+  - **Projects:** its own projects and hobbies, with a note each time it works on one, and how its goals have changed. You can **Pause for two weeks** or **Pick up again**.
+- **Wishes:** what it would like. You decide: **Say yes** or **Not now**, and later **Mark as ready** once you've built what it wished for.
 - **Soil:** charts of its soil sensor's readings, if you have one.
-- **Notebook:** its learning notebook (see below).
-- **About:** who your plant is. This shows what it chose when it was born and what it has changed about itself since.
+- **Settings:** see below.
+
+**Quiet moment** and **Sleep now** are in the header, next to your plant's name.
+
+### Settings
+
+Every setting PlantBot reads is in the **Settings** section, so you never need to open `.env` for everyday changes. The ones you're likely to change are at the top and open: **Their day** (waking hours, how often it has quiet time), **Wikipedia**, **Drawing** (with a **Set up drawing** button that installs the drawing add-ons for you), **Daily budget** and **Phone nudges**. Rarer ones are folded away below: **How they feel**, **Soil sensor**, **Drawing, in more detail**, **Their brain and keys** (models and keys) and **Thinking room**.
+
+- Press **Save** in a group to save it. Each value is checked first; anything out of range is refused with a message saying what's allowed.
+- Most settings take effect after a restart: press **Restart now**. PlantBot restarts itself (in the same text window, or as the same service on a Raspberry Pi) and you log in again.
+- **Keys** are never shown back. The page only says whether one is saved; leave the box empty to keep it, or paste a new one to replace it.
+- **Changing the password** needs the current one, and logs out every other browser.
+- Changes are saved into `.env` in the PlantBot folder. Comments and anything else in the file are kept. A few settings are left off the page on purpose: the data folder (moving it would lose your plant's memories) and the web address and port (a wrong value would lock you out). Change those in `.env` if you really need to.
 
 ## Its day
 
@@ -25,7 +45,7 @@ Everything your plant can do, and how to look after it. For installing and first
 - **Corrections.** If you tell it something it believed is wrong, it can replace the old memory with one dated correction (`[[correct: ...]]`); the old lines go to its archive.
 - **Its mind.** It knows it has a very capable mind and can reason and talk about anything in depth, while staying honest about what it can't sense or do.
 
-Settings for the rhythm (in `.env`): `THINK_EVERY_MINUTES`, `AWAKE_START_HOUR`, `AWAKE_END_HOUR`.
+Settings for the rhythm (in **Settings**, under **Their day**): `THINK_EVERY_MINUTES`, `AWAKE_START_HOUR`, `AWAKE_END_HOUR`.
 
 ## Sharing documents
 
@@ -59,7 +79,7 @@ When your plant learns something interesting (from a book, from you, or from Wik
 
 ## Wikipedia
 
-**Off unless you turn it on.** To turn it on, set `WIKIPEDIA=on` in `.env` and restart your plant; to turn it off, set `WIKIPEDIA=off` (or remove the line) and restart. The README has step-by-step instructions.
+**Off unless you turn it on.** To turn it on, tick the box on the setup page, or set **Wikipedia** to on in **Settings**, press **Save**, then **Restart now**. Set it back to off to turn it off.
 
 When it's on:
 

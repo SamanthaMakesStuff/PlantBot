@@ -7,6 +7,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
+LOADED: set = set()  # the settings that came from the .env file (so a restart can read the file afresh)
+
+
 def load_env(path: Path | None = None) -> None:
     path = Path(path) if path else ROOT / ".env"
     if not path.exists():
@@ -19,7 +22,9 @@ def load_env(path: Path | None = None) -> None:
         key, value = line.split("=", 1)
         found[key.strip()] = value.strip().strip('"').strip("'")  # if a setting appears twice, the last one wins
     for key, value in found.items():
-        os.environ.setdefault(key, value)
+        if key not in os.environ:
+            os.environ[key] = value
+            LOADED.add(key)
 
 
 class Config:

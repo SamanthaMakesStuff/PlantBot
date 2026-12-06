@@ -11,16 +11,17 @@ if errorlevel 1 (
   pause
   exit /b
 )
-if not exist .env (
-  echo.
-  echo PlantBot isnt set up yet. Double-click "Set up PlantBot" first.
-  echo.
-  pause
-  exit /b
-)
+set PLANTBOT_LAUNCHER=1
+set OPEN=--open
 echo Starting PlantBot. Your browser will open in a moment.
 echo Keep this window open while you use PlantBot. Close it to stop PlantBot.
 echo.
-python serve.py --open
+:run
+python serve.py %OPEN%
+rem PlantBot stops with code 3 when the page asks it to restart with new settings
+if %errorlevel%==3 (
+  set OPEN=
+  goto run
+)
 echo.
 pause

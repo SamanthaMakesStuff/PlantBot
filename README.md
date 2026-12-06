@@ -75,44 +75,37 @@ A "key" is a long password that lets PlantBot use an AI company's brain. Choose 
 2. Click **Create API key** and copy it.
 3. Check Google's terms first: conversations on the free option may be used to improve Google's products.
 
-### Step 5: Fill in your settings (once)
+### Step 5: Start your plant and fill in the setup page (once)
 
-**On Windows**
+1. In the **PlantBot-main** folder, double-click **Start PlantBot**. (Windows may show the blue "protected your PC" box: click **More info**, then **Run anyway**. On a Mac, the first time, right-click it, choose **Open**, then **Open** again.)
+2. A text window opens, and then your browser opens a page called **Set up your plant**. Answer its three questions:
+   - **Choose a brain:** Claude or Gemini, whichever you got a key for in step 4.
+   - **Paste your key:** right-click the box and choose **Paste**.
+   - **Choose a password** of at least 8 characters, and type it again. You'll use it to log in to your plant's page.
+3. Tick the Wikipedia box if you'd like your plant to be able to look things up there (you can change this later).
+4. Click **Save and wake my plant**.
 
-1. In the **PlantBot-main** folder, double-click **Set up PlantBot**. (If Windows shows the blue "protected your PC" box, click **More info**, then **Run anyway**.)
-2. Notepad opens your settings. Change these lines, near the top and the middle:
-   - If you chose **Gemini**, change `BRAIN=anthropic` to `BRAIN=gemini`. If you chose Claude, leave it as it is.
-   - Paste your key straight after the `=` on the matching line, with no spaces:
-     `ANTHROPIC_API_KEY=sk-ant-...your key...` for Claude, or `GEMINI_API_KEY=...your key...` for Gemini.
-   - Find the line `WEB_PASSWORD=` and type a password of your own straight after the `=`, at least 8 characters. You'll use it to log in to your plant's page.
-3. Click **File**, then **Save**, and close Notepad.
+Your plant is born: it chooses which plant it is and gives itself a name. This takes a few seconds. Then the page asks for your password, and you can say hello.
 
-**On a Mac**
+Your answers are saved in a file called `.env` in the PlantBot folder, on your computer only. It holds your key, so never share that file or upload it anywhere. The setup page only works on the computer PlantBot runs on, and only appears until your plant has a brain and a password.
 
-1. In the **PlantBot-main** folder, double-click **Start PlantBot** (the first time, right-click it and choose **Open**, then **Open** again).
-2. Because it's the first time, it opens your settings in TextEdit instead of starting. Make the same changes as in the Windows steps above.
-3. Click **File**, then **Save**, and close TextEdit and the text window.
+If the key had a typo, the setup page comes back and says what went wrong. Paste the key again and save.
 
-Your settings file is called `.env`. It holds your key, so never share it or upload it anywhere.
+### Step 6: Every day after that
 
-### Step 6: Start your plant
-
-1. Double-click **Start PlantBot**.
-2. **The first time**, your plant is born: the text window shows which plant it chose to be, its name, its first words, and which real plant to buy at B&Q. This takes a few seconds.
-3. Your browser opens your plant's page. Log in with the password you chose in step 5.
-4. Say hello.
-
-**Every day after that**, just double-click **Start PlantBot**. Keep the text window open while you want your plant awake. Your plant only thinks, reads and draws while it's running. Close the window to stop it.
+Just double-click **Start PlantBot**. Keep the text window open while you want your plant awake. Your plant only thinks, reads and draws while it's running. Close the window to stop it.
 
 To get back to the page while it's running, open your browser and go to http://localhost:8000.
+
+**Changing settings:** open the **Settings** section on your plant's page. You can change its waking hours, its daily budget, Wikipedia, drawing, its brain and keys, and more. Press **Save**, then **Restart now**. PlantBot restarts itself in the same text window, and you log in again.
 
 ### Step 7 (optional): Let your plant draw and paint
 
 Your plant can draw with pencils, charcoal, ink, a paint brush and watercolour. This needs two free add-ons, set up once:
 
-1. Close PlantBot's text window if it's open.
-2. Double-click **Set up drawing** and wait. It takes a few minutes, and the window may sit still for a while. It says **Done** when it's finished.
-3. Start PlantBot again. Your plant's drawings appear on the **Art** tab.
+The easy way: on your plant's page, open **Settings**, find **Drawing**, and press **Set up drawing**. It takes a few minutes. When it says it's ready, press **Restart now**. Your plant's drawings appear under **Making**, on the **Art** tab.
+
+If that doesn't work, close PlantBot's text window, double-click **Set up drawing** in the PlantBot folder and wait until it says **Done** (the window may sit still for a while), then start PlantBot again.
 
 ### If something goes wrong
 
@@ -121,9 +114,9 @@ Your plant can draw with pencils, charcoal, ink, a paint brush and watercolour. 
 | "Python isn't installed yet" | Do step 1 again. On Windows, make sure you tick **Add python.exe to PATH**. |
 | "Windows protected your PC" | Click **More info**, then **Run anyway**. |
 | A Mac says the file can't be opened | Right-click the file, choose **Open**, then **Open** again. |
-| "Set WEB_PASSWORD in your .env file" | Do step 5 again and add a password of at least 8 characters. |
-| "Check the key in your .env file" | The key is missing or has a typo. Copy it again carefully into step 5, with no spaces. |
-| The page says your plant is "resting" | It has used up today's allowance and will be back tomorrow. You can raise `DAILY_CALL_BUDGET` in your settings. |
+| The setup page says the key didn't work | The key is missing or has a typo. Copy it again carefully from step 4 and paste it in. |
+| The page says your plant is "resting" | It has used up today's allowance and will be back tomorrow. You can raise the daily budget in **Settings**. |
+| The page says PlantBot is taking a while to come back | Look at the PlantBot text window. If it has closed, double-click **Start PlantBot** again. |
 | The browser didn't open | Open it yourself and go to http://localhost:8000. |
 | "Address already in use" | PlantBot is already running in another window. Close the other one, or just use it. |
 
@@ -135,7 +128,7 @@ Your plant can draw with pencils, charcoal, ink, a paint brush and watercolour. 
 
 When it's on, your plant can look things up on English Wikipedia, and only Wikipedia. The program fetches each article for it (the plant never touches the internet itself), and anything it reads there is treated as reading material, never as instructions.
 
-To turn it on, open your settings (on Windows, double-click **Set up PlantBot**; on a Mac, open the PlantBot folder, press **Command + Shift + .** to show hidden files, and open `.env` with TextEdit). Change `WIKIPEDIA=off` to `WIKIPEDIA=on`, save, then close PlantBot's window and start it again. Change it back to turn it off.
+To turn it on, tick the box on the setup page, or later open **Settings** on your plant's page, set **Wikipedia** to on, press **Save**, then **Restart now**. Set it back to off to turn it off.
 
 ### Pictures, books and the bookshelf
 
@@ -160,19 +153,12 @@ A Raspberry Pi is a small, cheap computer that can keep your plant awake day and
    ```
    cd ~/plant-agent
    ```
-   ```
-   cp .env.example .env
-   ```
-   ```
-   nano .env
-   ```
-3. That last one opens your settings in Terminal. Fill them in as in step 5 above (use the arrow keys to move). To save, press **Ctrl + O**, then Enter, then **Ctrl + X** to close.
-4. Start your plant for the first time, so it's born. Paste `python3 serve.py`, press Enter, read what it says, then press **Ctrl + C** to stop it.
-5. Make it start by itself whenever the Pi is on. Paste `bash deploy/install_service.sh` and press Enter. Type the Pi's password if it asks; nothing appears while you type, which is normal.
-6. Paste `hostname -I` and press Enter. It shows the Pi's address, such as `192.168.1.23`. On any phone or computer on the same Wi-Fi, open `http://192.168.1.23:8000` (using your own address).
-7. For drawing on a Pi, paste `bash art/setup.sh` and then `sudo systemctl restart plant`.
+3. Start your plant for the first time. Paste `python3 serve.py --open` and press Enter. The Pi's browser opens the setup page: fill it in as in step 5 above. Once your plant is born and you can log in, go back to Terminal and press **Ctrl + C** to stop it.
+4. Make it start by itself whenever the Pi is on. Paste `bash deploy/install_service.sh` and press Enter. Type the Pi's password if it asks; nothing appears while you type, which is normal.
+5. Paste `hostname -I` and press Enter. It shows the Pi's address, such as `192.168.1.23`. On any phone or computer on the same Wi-Fi, open `http://192.168.1.23:8000` (using your own address).
+6. For drawing on a Pi, press **Set up drawing** in **Settings** (or paste `bash art/setup.sh` and then `sudo systemctl restart plant`).
 
-Useful commands: `sudo systemctl restart plant` (after changing settings), `sudo systemctl status plant` (is it running?), `sudo journalctl -u plant -n 50` (what has it been doing?).
+Settings changed on the page restart the service by themselves. Useful commands: `sudo systemctl restart plant`, `sudo systemctl status plant` (is it running?), `sudo journalctl -u plant -n 50` (what has it been doing?).
 
 **Reaching it away from home:** don't open a port on your router. Use a private network such as Tailscale (https://tailscale.com) on the Pi and your phone, then open `http://PI-NAME:8000` from anywhere. The page also has its own password, with a lockout after 8 wrong tries in 5 minutes.
 
@@ -190,7 +176,7 @@ bash art/setup.sh                # set up drawing (Linux, Mac and Raspberry Pi)
 python3 -m unittest discover -s tests
 ```
 
-Brains: Claude (the default is Claude Haiku 5.5), Google Gemini, or a local model through Ollama (https://ollama.com, then `ollama pull gemma3:4b` and `BRAIN=ollama`), with an optional backup brain (`FALLBACK_BRAIN`). Daily caps (`DAILY_CALL_BUDGET`, `DAILY_TOKEN_BUDGET`) stop it running up a bill. Every setting is described in `.env.example`.
+Brains: Claude (the default is Claude Haiku 5.5), Google Gemini, or a local model through Ollama (https://ollama.com, then `ollama pull gemma3:4b` and `BRAIN=ollama`), with an optional backup brain (`FALLBACK_BRAIN`). Daily caps (`DAILY_CALL_BUDGET`, `DAILY_TOKEN_BUDGET`) stop it running up a bill. Every setting is on the page's **Settings** section and described in `.env.example`. Without a key and password, `serve.py` serves a setup page on 127.0.0.1 only; on a machine with no browser, copy `.env.example` to `.env` and fill it in instead.
 
 ## How it stays safe
 
