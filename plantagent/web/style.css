@@ -72,11 +72,11 @@ button.quiet:hover { color: var(--ink); border-color: var(--soft); }
 button.quiet:disabled { opacity: 0.5; cursor: progress; }
 
 /* shell */
-.app { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100dvh; }
+.app { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; height: 100dvh; }
 .top { display: flex; align-items: center; gap: 14px; padding: 12px 18px; padding-top: max(12px, env(safe-area-inset-top)); background: var(--surface); border-bottom: 1px solid var(--line); }
 .who { min-width: 0; flex: 1; }
 .who h1 { font-size: 1.5rem; line-height: 1.1; }
-.who p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.875rem; }
+.who p { overflow-wrap: anywhere; font-size: 0.875rem; line-height: 1.35; }
 .usage { width: 150px; text-align: right; }
 .meter { height: 6px; border-radius: 99px; background: var(--leaf-pale); overflow: hidden; margin-bottom: 4px; }
 .meter span { display: block; height: 100%; width: 0; background: var(--leaf); transition: width 0.5s; }
@@ -177,3 +177,42 @@ button.quiet:disabled { opacity: 0.5; cursor: progress; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* their own messages, projects, feelings */
+.msg .wrote { display: block; font-family: var(--sans); font-size: 0.8125rem; color: var(--soft); margin-bottom: 2px; }
+.project { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.project:last-of-type { border-bottom: 0; }
+.project .title { font-family: var(--serif); font-size: 1.125rem; }
+.feelings { margin-bottom: 22px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.feeling { margin-top: 10px; max-width: 22rem; }
+.feeling .label { margin: 0 0 4px; font-size: 0.875rem; font-weight: 600; }
+
+/* library notes, Wikipedia shelf, soil charts */
+.lib .title a { color: inherit; text-decoration-color: var(--leaf-bright); text-underline-offset: 3px; }
+.lib .quiet { margin-top: 8px; }
+.own-notes { margin-top: 6px; }
+.own-notes summary { cursor: pointer; font-size: 0.875rem; color: var(--soft); font-weight: 600; }
+.own-notes .text { margin-top: 6px; font-family: var(--serif); white-space: pre-wrap; overflow-wrap: anywhere; max-width: 60ch; }
+.chart { margin: 18px 0 6px; max-width: 40rem; }
+.chart .label { margin: 0 0 4px; font-size: 0.875rem; font-weight: 600; }
+.chart svg { display: block; width: 100%; height: auto; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .line { fill: none; stroke: var(--leaf); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .dot { fill: var(--brass); }
+.chart text { fill: var(--soft); font-size: 12px; font-family: var(--sans); }
+
+.art-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0 12px; }
+.art-bar p { flex: 1 1 100%; margin: 0; }
+.art-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.art-thumb { display: flex; flex-direction: column; gap: 6px; padding: 6px; background: none; border: 1px solid var(--line); border-radius: 8px; text-align: left; cursor: pointer; }
+.art-thumb img { width: 100%; height: auto; border-radius: 4px; }
+.art-viewer { position: fixed; inset: 0; background: rgba(10, 20, 15, 0.6); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+.art-viewer-box { background: var(--surface); color: inherit; border-radius: 12px; padding: 16px; max-width: 920px; max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.art-viewer-box img { display: block; max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); }
+.art-viewer-box .title { font-family: var(--serif); font-size: 1.25rem; margin: 0; }
+.art-viewer-box input { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.art-bar button, .art-viewer-box button { background: none; border: 1px solid var(--line); border-radius: 999px; padding: 5px 14px; font-size: 0.875rem; color: inherit; }
+.art-viewer-box button.yes { border-color: var(--leaf); color: var(--leaf); font-weight: 600; }
+.art-viewer-box > button:first-child { align-self: flex-end; }
+.art-viewer-box .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lib button + button { margin-left: 6px; }

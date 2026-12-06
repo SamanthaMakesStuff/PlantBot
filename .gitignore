@@ -9,3 +9,9 @@ __pycache__/
 *.save
 *.bak
 *~
+
+# The soil sensor program's own Python environment
+sensors/.venv/
+
+# The drawing program's own Python environment
+art/.venv/

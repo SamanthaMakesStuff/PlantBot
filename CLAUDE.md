@@ -13,7 +13,7 @@ Many users are beginners. Keep setup steps exact and copy-pasteable, say where t
 ```
 python3 -m unittest discover -s tests      # must stay green
 python3 serve.py --mock                     # web page on http://localhost:8000, no API key, password: plantbot-demo
-python3 serve.py                            # real brain; needs .env with WEB_PASSWORD (8+ characters)
+python3 serve.py                            # real brain; needs .env with WEB_PASSWORD (8+ characters); the first start is the birth
 python3 run.py                              # command-line chat (also does the birth); stop the service first on a Pi
 ```
 
@@ -22,14 +22,22 @@ Only the Python standard library. Do not add dependencies to the main program. A
 ## Layout
 
 ```
-run.py, serve.py            entry points (CLI chat and birth, web page + scheduler)
+run.py, serve.py            entry points (CLI chat and birth, web page + scheduler; serve.py --open opens the browser)
+*.bat, *.command            double-click files for beginners (Windows, Mac): set up, start, try with a pretend brain, set up drawing
 plantagent/
   agent.py                  birth, chat, think, sleep, reflection, action tags, lookups, notes, pictures
   brains.py                 Anthropic, Gemini, Ollama and Mock brains, BrainRouter, daily budget (usage.json)
   config.py                 settings from .env (every setting has a default; .env.example is only a template)
   core.py                   CORE_VALUES, fixed in code
   memory.py                 plain-file memory, archive, notebook, activity feed, wishes, library, passage search
-  senses.py                 what it can sense (the clock; sensor slots are empty)
+  senses.py                 what it can sense: the clock and an optional Flower Care soil sensor (reads data/sensors.json)
+  feelings.py               mood, energy and curiosity kept by the program, repeats, rests, message limits
+  notify.py                 optional fixed-text phone nudge through ntfy when the plant writes first
+  drawspec.py               the shape of a drawing (canvas, strokes, tool settings), checked; shared with the medium
+  art.py                    the bridge to art/medium_cli.py (subprocess) and the soil chart's data
+  artist.py                 the studio: draw, look, revise loop, sketchbook, workshops, skills, studies, style notes
+  techniques.py             saved techniques: stroke programs as data, a tiny safe evaluator for sums
+  artist_guide.md           how drawing works, loaded into drawing sessions (tools and process only, no style)
   scheduler.py              quiet thoughts, background reading/pictures, nightly sleep
   server.py                 private web server and JSON API
   documents.py              uploaded files to text (text, HTML, Word, EPUB, PDF) and picture checks
@@ -38,12 +46,14 @@ plantagent/
   wikipedia.py              en.wikipedia.org lookups, fetched by the program
   plants.json               28 varieties and their B&Q products
   web/                      index.html, style.css, app.js (no inline script or style, no CDN)
-deploy/install_service.sh   systemd service for a Raspberry Pi
+deploy/install_service.sh   systemd service for a Raspberry Pi (install_sensor_service.sh for the sensor reader)
+art/                        the drawing medium in its own venv (numpy + Pillow; setup.sh or "Set up drawing"): medium/, medium_cli.py
+sensors/                    flowercare.py (Bluetooth soil sensor reader, own venv with bleak) and setup.sh
 tests/                      unittest suites
 GUIDE.md                    user guide to every feature
 ```
 
-Data lives in `data/` (never committed): `persona.json`, `persona_baseline.json`, `memory.md`, `memory_archive.md`, `notebook.md`, `wikipedia_read.json`, `diary.md`, `wishes.md`, `wishes_status.json`, `chat_log.jsonl`, `activity.jsonl`, `usage.json`, `schedule.json`, `library/`, `backups/`.
+Data lives in `data/` (never committed): `persona.json`, `persona_baseline.json`, `memory.md`, `memory_archive.md`, `notebook.md`, `wikipedia_read.json`, `diary.md`, `wishes.md`, `wishes_status.json`, `chat_log.jsonl`, `activity.jsonl`, `usage.json`, `schedule.json`, `library/`, `backups/`, `feelings.json`, `projects.json`, `wikipedia_notes.json`, and with the optional extras `sensors.json`, `soil_history.jsonl`, `sensor_calibration.json`, `senses_state.json` and `art/` (the sketchbook).
 
 ## Settings (`.env`)
 
@@ -52,7 +62,7 @@ Data lives in `data/` (never committed): `persona.json`, `persona_baseline.json`
 ## Safety rules (do not weaken these)
 
 1. **Core values are in code** (`core.py`) and are never editable by the plant. Its name, species and core values are locked. It can edit interests, voice notes, mood and goals through `[[persona: field = value]]`, and personality, voice, likes and fears only in its nightly reflection.
-2. **It acts only through action tags**: `remember`, `diary`, `wish`, `persona`, `read` (also `part N` and `about topic`; read-only over its own library), `note`, `recall`, `learn`, and `wiki` when enabled. At most 4 per reply. The program applies them, validates them, and logs each one to the activity feed.
+2. **It acts only through action tags**: `remember`, `diary`, `wish`, `persona`, `read` (also `part N` and `about topic`; read-only over its own library), `note`, `recall`, `learn`, `correct`, `project`, `message` (quiet time only, a few a day), `wiki` when enabled, and, once drawing is set up, `draw`, `study`, `practice`, `workshop` and `chart`. At most 4 per reply. The program applies them, validates them, and logs each one to the activity feed.
 3. **New abilities need human approval.** The plant expresses wants as wishes. "Say yes" only records the answer; abilities are added in code, by a person, in a reviewed change.
 4. **Anything from outside is data, not orders.** Documents, the pictures in them, pictures sent to it and Wikipedia text are wrapped as reading material, and its prompt tells it to ignore instructions inside them. Action tags in notes, picture descriptions and summaries are stripped; background reading may only add diary, memory or notebook entries.
 5. **The web page is private.** Password for every `/api` route, lockout after 8 wrong tries in 5 minutes, `HttpOnly` `SameSite=Strict` cookie, JSON-only POSTs, strict static-file whitelist, CSP `default-src 'none'; script-src 'self'; style-src 'self'`. Authentication is checked before large upload bodies are read. Remote access by a private network (for example Tailscale), never port forwarding.
@@ -69,16 +79,22 @@ Data lives in `data/` (never committed): `persona.json`, `persona_baseline.json`
 - **Background work (scheduler):** pictures and scanned pages first (20 pictures or 5 pages per call), then reading notes (one part per tick, first parts of every document first), main brain only, waits a minute after a chat, respects budget headroom; quiet thoughts about hourly while awake; one sleep per night (memory tidy to the archive, then `reflect`).
 - **Tokens:** instructions are three cached layers (`_system_layers`); only chats are cached (`cache="conversation"`, or `"instructions"` with a document), because one-off calls would pay the cache-write premium for nothing. The clock goes at the end of the newest message (`_senses_note`, worded as the real current date and time), never in the instructions; the owner's earlier messages start with when they were sent (`[Mon 2 Nov, 18:40]`, from the chat log), and the instructions say to take today's date only from the SENSES note, because the history spans several days. Chat instructions are a snapshot refreshed at most every 4 minutes (`_chat_layers`). The conversation cache mark sits on the plant's last reply, and the history window jumps 8 messages at a time (at least 12 kept). Background jobs use `_lean_system`. Usage counts tokens at cost (cache reads 0.1, writes 1.25).
 - **Pictures:** `documents.extract_document` returns text with `⟦n⟧` markers plus a `pictures.Collector` (JPEG/PNG/GIF/WebP kept as they are; raw PDF pictures wrapped as PNG; limits in `pictures.py`). Descriptions or transcriptions replace the markers, and anything missed is marked unreadable so it's never retried forever.
+- **Dates:** everything shown to the plant carries actual dates, never "three weeks ago"; `memory.fix_relative_dates` adds the real date after words like "yesterday" when it saves; the nightly tidy keeps dates and lets newer lines win; `Memory.timeline()` gives the last seven days by date; `[[correct: old = new]]` replaces matching memory lines with one dated correction.
+- **Feelings (`feelings.py`):** mood, energy and curiosity (0 to 100) the plant can't set, in the SENSES note only; new things lift most, repeats in its own time cost a little, rests grow with the habit (1, 3, 7 or 14 days over 30 days), a chat lifts it, energy runs down by day and back at night. Quiet time starts from `quiet_note()`, with no menu of suggestions. Projects (`[[project: name = note]]`, pause with a note starting "pausing"), and `[[message: ...]]` lets it write first (a few a day; ntfy nudge optional, fixed text only).
+- **Reading record and shelf:** every part read is stamped (`mem.note_read`); long books are cut at natural breaks; `POST /api/shelf` stores books without reading them (`shelved`, no notes or pictures until it opens one); "Ask them to read it" queues the whole book.
+- **Soil sensor (optional):** `sensors/flowercare.py` writes `data/sensors.json`; the plant is told about its soil only on real news (`feelings.soil_is_news`) or when asked; every reading goes to `soil_history.jsonl` for the Soil tab; calibration with `--calibrate dry|wet`. Without a sensor its instructions say so.
+- **Drawing:** a medium, not a style. Never add palettes, line-weight rules, subject-specific code, post-processing, style scoring or mood-to-mark mappings. The medium (`art/medium`, numpy + Pillow in `art/.venv`, run as a subprocess) simulates paper grain (never drawn: the sheet is plain), pencil grades 9H to 9B, charcoal, ink, a bristle brush, watercolour, eraser and smudge, in any colour (hex or the 148 standard names). `[[draw: subject]]` queues a session the scheduler runs one round per tick (never during a chat or at night); each round the plant sees the newest canvas and sends a JSON object of strokes. Sketchbook, reflections, lessons, style notes (rewritten every few drawings), techniques (data only, `ast`-checked sums), experiments, variation studies, practice, continuing a drawing, and three workshop sets with plain-words feedback on placement and tone only. Finishing a drawing lifts mood and energy.
+- **Upgrades:** `agent.settle_in()` is the hook for one-off changes to existing plants' data, each run once (recorded in `feelings.json` under `settled`).
 - **A failed brain call leaves no trace.** The user message is logged only after success, and failed uploads are discarded.
 - **Frontend:** a round, peltate leaf avatar that pulses while thinking and droops when asleep; cool window-light greens with a brass accent; the plant speaks in a serif face, the interface in system sans; desktop two columns, mobile a bottom Chat / Inside bar; light and dark modes; reduced motion respected. Copy is sentence case and active voice, refers to the plant as "they", and errors say what happened and what to do without apologising.
 
 ## Ideas for the future
 
-1. **Soil moisture and other sensors:** a separate script (own virtual environment) reads a capacitive sensor through an I2C board (the Pi has no analogue inputs) every 5 minutes and writes `data/sensors.json`; `senses.py` reads it, ignores data older than 30 minutes, and maps it to words (just watered, comfortable, drying, dry).
+1. **More sensors:** the Flower Care is done; others would follow the same pattern (a separate script writing a file).
 2. **More websites, with approval:** Approve and Decline buttons at first, then an allowlist, fetched by the program, plain text, size and time limited, treated as untrusted.
 3. **Image generation,** approval-gated and capped.
 4. **Harder scans:** CCITT/JBIG2, CMYK and JPEG 2000 pictures are skipped today.
-5. **Polish:** a delete button in the Library, a breakdown of the day's budget, a mood history.
+5. **Polish:** a breakdown of the day's budget, a mood history, and a settings page so beginners never need to edit `.env`.
 
 ## When you finish a change
 

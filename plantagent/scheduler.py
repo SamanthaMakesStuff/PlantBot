@@ -6,6 +6,8 @@ import time
 from datetime import datetime, timedelta
 
 from .brains import BrainError, BudgetExceeded
+from .feelings import REST_BELOW
+from .senses import notice as notice_senses
 
 
 class Scheduler:
@@ -81,27 +83,55 @@ class Scheduler:
         """The next (document id, part) to make reading notes on, if now is a good time. Works day and night."""
         ts = time.time() if ts is None else ts
         if ts < self.retry_after or ts - self.app.last_chat < 60:
-            return None  # let her finish replying to you first
+            return None  # let their finish replying to you first
         if not self.room_left():
             return None
         return self.app.mem.notes_todo()
 
+    def art_due(self, now: datetime | None = None, ts: float | None = None) -> bool:
+        """A round of the drawing on their easel, if there is one and now is a good time: they're awake, nobody has
+        chatted in the last two minutes, the main brain is fine and there's budget headroom."""
+        now = now or datetime.now()
+        ts = time.time() if ts is None else ts
+        if ts < self.retry_after or self.is_night(now) or ts - self.app.last_chat < 120 or not self.room_left():
+            return False
+        studio = self.app.agent.studio
+        return studio.due() and studio.available()
+
     def tick(self, now: datetime | None = None, ts: float | None = None):
         now = now or datetime.now()
         ts = time.time() if ts is None else ts
+        try:
+            notice_senses(self.app.mem.dir, self.app.mem.log, ts)  # soil changes go to the activity feed
+        except Exception as e:
+            self.app.mem.log("error", f"Couldn't read the sensor file: {e}")
+        feelings = self.app.agent.feelings
+        feelings.tick(ts, asleep=self.is_night(now))  # their mood settling, their curiosity getting hungry, the light
         action = self.due(now, ts)
         look = None if action else self.pictures_due(ts)
-        job = None if action or look else self.notes_due(ts)
+        draw = False if action or look else self.art_due(now, ts)
+        job = None if action or look or draw else self.notes_due(ts)
         if look:
             action = "look at pictures"
+        elif draw:
+            action = "draw"
         elif job:
             action = "make notes"
         if not action:
             return None
+        if action == "think" and feelings.s["energy"] < REST_BELOW:
+            # Too tired for a quiet thought: they rest this hour instead, which also costs nothing.
+            feelings.feel("", energy=15, now=ts)
+            self.app.mem.log("feelings", "Too tired for a quiet thought, so they rested instead.")
+            self.state["last_think"] = ts
+            self._save()
+            return "rest"
         with self.app.lock:
             try:
                 if look:
                     self.app.agent.look_at_pictures(*look)
+                elif draw:
+                    self.app.agent.studio.step()
                 elif job:
                     self.app.agent.make_notes(*job)
                 elif action == "think":

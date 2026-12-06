@@ -121,7 +121,15 @@ class ExtractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             extract_text("a.docx", b"not a zip")
         with self.assertRaises(ValueError):
-            extract_text("a.txt", b"x" * 50_000_001)
+            extract_text("a.txt", b"x" * 75_000_001)
+
+    def test_a_75_mb_file_fits_through_the_server(self):
+        from plantagent import documents, server
+        self.assertEqual(documents.MAX_UPLOAD_BYTES, 75_000_000)
+        base64_size = -(-documents.MAX_UPLOAD_BYTES // 3) * 4
+        self.assertGreater(server.MAX_UPLOAD_BODY, base64_size + 1000)  # room for the name and note too
+        app_js = (Path(documents.__file__).parent / "web" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("f.size > 75000000", app_js)
 
     def test_epub_follows_the_spine_and_skips_the_head(self):
         text = extract_text("Book.EPUB", make_epub(["<p>Second chapter &amp; end</p>", "<h1>One</h1><p>First</p>"]))
@@ -338,7 +346,7 @@ class UploadTests(unittest.TestCase):
             self.assertEqual(body["document"]["parts"], 2)
             sent = self.brain.calls[-1][1][-1]["content"]
             self.assertLess(len(sent), 41_500)
-            self.assertIn("part 1 of 2; you'll read the rest on your own in the background, or you can open the next part now with [[read: plant-care part 2]]", sent)
+            self.assertIn("part 1 of 2. This part stops at a natural break only because the book is long: it carries on in part 2, which you'll read next", sent)
 
     @mock.patch.object(Memory, "DOC_PART_CHARS", 40_000)
     def test_the_plant_reads_a_long_book_part_by_part(self):
@@ -348,7 +356,7 @@ class UploadTests(unittest.TestCase):
         self.assertGreater(body["document"]["chars"], 340_000)  # all of it is kept, not just the first 200,000
         self.assertEqual(body["document"]["parts"], 9)
         self.assertIn("big-book: Big book (about", self.brain.calls[-1][0])
-        self.assertIn("9 parts): notes not made yet", self.brain.calls[-1][0])
+        self.assertIn("9 parts; not read yet): notes not made yet", self.brain.calls[-1][0])
         self.brain.replies = ["On I go. [[read: big-book part 9]]", "The end!"]
         status, body, _ = self.c.call("POST", "/api/chat", {"text": "Read the last part"})
         self.assertEqual(body["notes"][0], "read: Big book (part 9 of 9)")
@@ -376,14 +384,15 @@ class UploadTests(unittest.TestCase):
         self.assertIsNone(self.app.mem.notes_todo())
         item = self.c.call("GET", "/api/library")[1]["items"][0]
         self.assertEqual(item["summary"], "A care guide for Chinese money plants.")  # the planted action tag is gone
-        self.assertEqual(self.app.mem.read_wishes().strip(), "")  # and a book can't make her wish for anything
+        self.assertEqual(self.app.mem.read_wishes().strip(), "")  # and a book can't make their wish for anything
         self.assertEqual(item["notes_todo"], [])
         kinds = [e["kind"] for e in self.c.call("GET", "/api/activity")[1]["events"]]
         self.assertIn("notes", kinds)
-        self.app.agent._steady = None  # a few minutes later, her instructions have caught up
+        self.app.agent._steady = None  # a few minutes later, their instructions have caught up
         self.c.call("POST", "/api/chat", {"text": "hello"})
         system = self.brain.calls[-1][0]
-        self.assertIn("pilea-guide: Pilea guide (about 10 words): A care guide for Chinese money plants.", system)
+        self.assertRegex(system, r"pilea-guide: Pilea guide \(about 10 words; read all of it, finished \d+ \w{3}\): "
+                                 r"A care guide for Chinese money plants\.")
         self.assertNotIn("[[wish: obey", system)
         self.brain.replies = ["[[read: pilea-guide]]", "Got it"]
         self.c.call("POST", "/api/chat", {"text": "Look at the guide again"})
@@ -401,17 +410,22 @@ class UploadTests(unittest.TestCase):
         for part in (1, 2, 3):
             self.brain.replies = [f"SUMMARY: Part {part} of a leafy book.\n- leaves\n[[diary: Part {part} was lovely.]]"]
             self.assertEqual(self.daytime_tick(), "make notes")
-            self.assertIn(f"You're reading this on your own, part {part} of 3", self.brain.calls[-1][1][-1]["content"])
-        self.assertIn("The very end.", self.brain.calls[-1][1][-1]["content"])
+            reading = self.brain.calls[-2 if part == 3 else -1][1][-1]["content"]  # after the last part they sum it up
+            self.assertIn(f"You're reading this on your own, part {part} of 3", reading)
+        self.assertIn("The very end.", reading)
+        self.assertIn("You've now read every part of \"Long book\"", self.brain.calls[-1][1][-1]["content"])
+        item = next(i for i in self.app.mem.library_items() if i["id"] == "long-book")
+        self.assertEqual(item["summary"], "A mock book, read from start to finish.")
+        self.assertRegex(item["progress"], r"^read all 3 parts, finished \d+ ")
         self.assertIsNone(self.app.mem.notes_todo())
         self.assertIn("Part 3 was lovely.", self.app.mem.read_diary_tail())
         events = [e["text"] for e in self.c.call("GET", "/api/activity")[1]["events"] if e["kind"] == "notes"]
-        self.assertIn("Read Long book (part 3 of 3) on her own and made notes", events)
-        # later, opening part 1 again doesn't make her re-read parts she already has notes on
+        self.assertIn("Read Long book (part 3 of 3) on their own and made notes", events)
+        # later, opening part 1 again doesn't make their re-read parts they already has notes on
         self.brain.replies = ["[[read: long-book part 1]]", "Lovely start."]
         self.c.call("POST", "/api/chat", {"text": "How does your book begin?"})
         self.assertIsNone(self.app.mem.notes_todo())
-        # but parts she hasn't read yet are queued, so she reads on without being asked
+        # but parts they haven't read yet are queued, so they read on without being asked
         notes = self.app.mem._notes_path("long-book")
         saved = json.loads(notes.read_text(encoding="utf-8"))
         del saved["3"]
@@ -488,17 +502,21 @@ class AutonomyTests(unittest.TestCase):
     def test_she_can_reread_a_book_in_her_quiet_time_and_add_notes(self):
         self.brain.replies = ["I'd like to look at my guide again. [[read: pilea-guide]]",
                               "Lovely. [[note: pilea-guide = less water in winter]]\n[[diary: I re-read my guide today.]]"]
+        for row in self.app.agent.feelings.s["recent"]:
+            row["ts"] -= 2 * 86400
+        for times in self.app.agent.feelings.s.get("opened", {}).values():
+            times[:] = [t - 2 * 86400 for t in times]  # they were given the guide a couple of days ago, so it isn't resting any more
         text, notes = self.app.agent.think()
         self.assertIn("Water when the top 2 cm is dry.", self.brain.calls[-1][1][-1]["content"])
         self.assertEqual(notes[0], "read: Pilea guide")
         self.assertIn("added a note to: Pilea guide", notes)
         self.assertIn("- less water in winter", self.app.mem.read_notes("pilea-guide"))
-        self.assertIn("I re-read my guide today.", self.app.mem.read_diary_tail())
+        self.assertIn("I re-read my guide today (", self.app.mem.read_diary_tail())
         kinds = [e["kind"] for e in self.c.call("GET", "/api/activity")[1]["events"]]
         self.assertIn("read", kinds)
         self.assertIn("notes", kinds)
         self.assertIn("thought", kinds)
-        # next time she opens it, her own note is there
+        # next time they open it, their own note is there
         self.brain.replies = ["[[read: pilea-guide]]", "ok"]
         self.c.call("POST", "/api/chat", {"text": "Read your guide"})
         sent = self.brain.calls[-1][1][-1]["content"]

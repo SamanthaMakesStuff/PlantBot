@@ -52,3 +52,6 @@ class Config:
         self.think_every_minutes = int(g("THINK_EVERY_MINUTES", "60"))
         self.awake_start = int(g("AWAKE_START_HOUR", "8"))
         self.awake_end = int(g("AWAKE_END_HOUR", "22"))
+        # A nudge to your phone when they write to you (see notify.py). Empty topic: no notifications.
+        self.ntfy_topic = g("NTFY_TOPIC", "").strip()
+        self.ntfy_server = g("NTFY_SERVER", "https://ntfy.sh").strip() or "https://ntfy.sh"

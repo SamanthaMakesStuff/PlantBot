@@ -5,12 +5,14 @@ from __future__ import annotations
 import socket
 import sys
 import threading
+import webbrowser
 from http.server import ThreadingHTTPServer
 
-from plantagent.agent import PlantAgent
+from plantagent.agent import BirthError, PlantAgent, find_variety, load_plants, shopping_hint
 from plantagent.brains import BrainError, build_router
 from plantagent.config import Config
 from plantagent.memory import Memory
+from plantagent.notify import make_notifier
 from plantagent.scheduler import Scheduler
 from plantagent.server import App, make_handler
 
@@ -41,13 +43,26 @@ def main() -> int:
         print(f"Can't start: {e}\nCheck your key in the .env file.")
         return 1
     agent = PlantAgent(router, mem, cfg.max_reply_tokens, cfg.wikipedia, cfg.wikipedia_daily_limit)
+    agent.notify = None if mock else make_notifier(cfg.ntfy_topic, cfg.ntfy_server)
     if not mem.has_persona():
         if mock:
             agent.birth()
-        else:
-            print("Your plant hasn't been born yet. Run  python3 run.py  once first, then start this.")
-            return 1
+        else:  # the first start is the plant's birth, so a beginner never needs the command-line chat
+            print("\nA new plant is about to wake up and choose what it is. This takes a moment...\n", flush=True)
+            try:
+                persona = agent.birth()
+            except BirthError:
+                print("Your plant couldn't decide what to be. Start PlantBot again to give it another try.")
+                return 1
+            except (BrainError, ValueError) as e:
+                print(f"Your plant couldn't be born: {e}\nCheck the key in your .env file, then start again.")
+                return 1
+            print(f"It chose to be a {persona['variety']} and named itself {persona['name']}.")
+            print(f"Why: {persona['why_this_plant']}\n")
+            print(shopping_hint(find_variety(persona["variety"], load_plants())))
+            print(f"\n{persona['name']}: {persona['first_words']}\n", flush=True)
 
+    agent.settle_in()  # one-off changes that came with an update, told to them at their next quiet time
     password, host = cfg.web_password, cfg.web_host
     if not password:
         if mock:
@@ -75,7 +90,10 @@ def main() -> int:
     if mock:
         print("Mock mode. Password: plantbot-demo")
     print(f"Brain: {router.describe()}")
+    print("Phone nudges when they write to you: " + ("on" if agent.notify else "off (set NTFY_TOPIC in .env to turn on)"))
     print("Press Ctrl+C to stop.", flush=True)
+    if "--open" in sys.argv:  # used by the double-click start files: opens the page in the browser
+        threading.Timer(1.0, lambda: webbrowser.open(f"http://localhost:{cfg.web_port}")).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

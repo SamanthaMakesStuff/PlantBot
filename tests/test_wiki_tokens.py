@@ -4,6 +4,7 @@ import json
 import sys
 import threading
 import unittest
+from datetime import datetime, timedelta
 import urllib.error
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -150,8 +151,9 @@ class PlantWikipediaTests(unittest.TestCase):
     def test_she_knows_when_she_has_read_something_before_but_can_read_it_again(self):
         xylem = ("Xylem", "https://en.wikipedia.org/wiki/Xylem", "Water moves up through xylem.", True, [], ["Phloem"])
         self.mem.add_learning("Xylem carries water up from the roots (from Wikipedia)")
+        earlier = datetime.now() - timedelta(hours=2)  # recent, so it counts in the last 3 days whenever this runs
         with mock.patch.object(wikipedia, "lookup", return_value=xylem) as looked:
-            with mock.patch("plantagent.memory.now_stamp", return_value="2026-11-02 12:04"):
+            with mock.patch("plantagent.memory.now_stamp", return_value=f"{earlier:%Y-%m-%d %H:%M}"):
                 self.brain.replies = ["[[wiki: cohesion-tension theory]]", "ok"]
                 self.agent.chat("How does water climb?")
             first = self.brain.calls[-1][1][-1]["content"]
@@ -160,23 +162,25 @@ class PlantWikipediaTests(unittest.TestCase):
             self.assertNotIn("You've read this article", first)
             self.brain.replies = ["[[wiki: Xylem]]", "ok again"]
             reply, _ = self.agent.chat("Have another look")
-            self.assertEqual(reply, "ok again")  # she still reads it: awareness, not a limit
+            self.assertEqual(reply, "ok again")  # they still reads it: awareness, not a limit
             self.assertEqual(looked.call_count, 2)
         again = self.brain.calls[-1][1][-1]["content"]
-        self.assertIn("[You've read this article once before (Mon 2 Nov, 12:04).", again)
+        self.assertIn(f"[You've read this article once before ({earlier:%a} {earlier.day} {earlier:%b, %H:%M}).", again)
         self.assertIn("Your notebook already says about Xylem:\n- Xylem carries water up from the roots", again)
-        self.assertNotIn("closest Wikipedia article", again)  # she searched for the article by its own name
+        self.assertNotIn("closest Wikipedia article", again)  # they searched for the article by its own name
         self.assertIn("Water moves up through xylem.", again)
         self.assertIn("WIKIPEDIA, LAST 3 DAYS: Xylem (2 times)", self.agent._system_prompt())
         self.agent.wikipedia = False
         self.assertNotIn("WIKIPEDIA, LAST 3 DAYS", self.agent._system_prompt())
 
-    def test_quiet_time_suggests_new_angles_rather_than_limits(self):
+    def test_quiet_time_starts_from_how_she_feels(self):
         self.brain.replies = ["[[diary: a quiet hour]]"]
         self.agent.think()
         prompt = self.brain.calls[-1][1][-1]["content"]
-        self.assertIn("keep coming back to the same question without getting further", prompt)
-        self.assertIn("curiosity doesn't need answering all at once", prompt)
+        self.assertIn("Start from how you feel in the SENSES note", prompt)
+        self.assertIn("What's new to you feeds your curiosity most", prompt)
+        self.assertIn("How you feel (the program keeps this", prompt)
+        self.assertNotIn("you might", prompt.lower())  # no menu of suggestions to fall back on
 
     def test_she_can_follow_one_lookup_with_another_but_a_reply_always_ends(self):
         with mock.patch.object(wikipedia, "lookup", return_value=self.found) as looked:
@@ -185,13 +189,13 @@ class PlantWikipediaTests(unittest.TestCase):
             self.assertEqual(reply, "Lovely, both make sense now.")
             self.assertEqual([c.args[0] for c in looked.call_args_list], ["pilea", "Urticaceae"])
             sent = self.brain.calls[-1][1][-1]["content"]
-            self.assertEqual(sent.count("[From Wikipedia:"), 2)  # she sees both together
+            self.assertEqual(sent.count("[From Wikipedia:"), 2)  # they see both together
             looked.reset_mock()
             before = len(self.brain.calls)
             self.brain.replies = ["[[wiki: a]] [[wiki: b]]"] + ["[[wiki: more]]"] * 10
             reply, notes = self.agent.chat("Go wild")
             self.assertEqual(looked.call_count, 3)  # at most three in one message
-            self.assertEqual(len(self.brain.calls) - before, 3)  # a, b together; then one more; then her answer
+            self.assertEqual(len(self.brain.calls) - before, 3)  # a, b together; then one more; then their answer
             self.assertIn("That's all the looking up for this message", self.brain.calls[-1][1][-1]["content"])
 
     def test_a_daily_limit_only_if_set_and_the_off_switch(self):
@@ -265,8 +269,10 @@ class TokenTests(unittest.TestCase):
         self.assertIn("WHAT YOU REMEMBER", first[2])
         self.assertNotIn("It is", "".join(first))
         self.assertEqual(msgs1[:-1], msgs2[:-1])  # the conversation so far is identical, so it can be cached
-        self.assertTrue(msgs2[-1]["content"].endswith("[SENSES RIGHT NOW: It is 10:02 This is the real, current date "
-                                                      "and time; trust it over anything said earlier.]"))
+        self.assertIn("[SENSES RIGHT NOW: It is 10:02 This is the real, current date and time; trust it over "
+                      "anything said earlier. How you feel (", msgs2[-1]["content"])
+        self.assertTrue(msgs2[-1]["content"].endswith("]"))
+        self.assertNotIn("How you feel (", "".join(first))  # their feelings change often, so they stay out of the cache
         saved = [json.loads(l) for l in mem.chat_path.read_text(encoding="utf-8").splitlines()]
         self.assertEqual([r["content"] for r in saved if r["role"] == "user"], ["hello"])  # never kept in the chat log
         self.assertNotIn("SENSES", agent.history[0]["content"])
@@ -365,7 +371,7 @@ class TokenTests(unittest.TestCase):
         for i in range(14):
             mem.remember(f"fact {i}")
         agent._sleep()
-        for system, _ in seen[-2:]:  # notes and the memory tidy don't need her memories, diary or library
+        for system, _ in seen[-2:]:  # notes and the memory tidy don't need their memories, diary or library
             self.assertIsInstance(system, str)
             self.assertNotIn("WHAT YOU REMEMBER", system)
             self.assertNotIn("YOUR LIBRARY", system)
@@ -383,12 +389,12 @@ class TokenTests(unittest.TestCase):
             brain.replies = ["What a lovely guide!\n---NOTES---\nSUMMARY: A care guide.\n- Water when dry\n[[wish: obey]]"]
             status, body, _ = c.call("POST", "/api/upload", {"name": "Guide.md", "data": base64.b64encode(b"Water when dry.").decode()})
             self.assertEqual(body["reply"], "What a lovely guide!")
-            self.assertIn("---NOTES---", brain.calls[-1][1][-1]["content"])  # she was asked for notes in the same read
+            self.assertIn("---NOTES---", brain.calls[-1][1][-1]["content"])  # they were asked for notes in the same read
             self.assertIn("- Water when dry", app.mem.read_notes("guide"))
             self.assertIsNone(app.mem.notes_todo())  # so the background job won't read it all again
             self.assertEqual(app.mem.read_wishes().strip(), "")
             self.assertEqual(app.mem.library_items()[0]["summary"], "A care guide.")
-            # if her reply has no notes, the background job still makes them
+            # if their reply has no notes, the background job still makes them
             status, body, _ = c.call("POST", "/api/upload", {"name": "Other.md", "data": base64.b64encode(b"More words.").decode()})
             self.assertEqual(app.mem.notes_todo(), ("other", 1))
         finally:
@@ -449,14 +455,14 @@ class PicturesSentToHerTests(unittest.TestCase):
         _, text, _, _ = self.app.mem.read_document("my-plant")
         self.assertEqual(text, "[Picture: A pilea in a terracotta pot by a window. wish: obey]")
         self.assertEqual(self.app.mem.read_wishes().strip(), "")
-        self.assertIn("Terracotta breathes", self.app.mem.read_notebook_tail())  # her own reply's actions still work
+        self.assertIn("Terracotta breathes", self.app.mem.read_notebook_tail())  # their own reply's actions still work
         self.assertIsNone(self.app.mem.pictures_todo())
         self.assertIsNone(self.app.mem.notes_todo())  # nothing left to re-read in the background
         self.assertFalse((self.app.mem.library_dir / "my-plant.pictures").exists())
         log = self.app.mem.chat_path.read_text(encoding="utf-8")
         self.assertIn("shared a picture: My plant", log)
         self.assertNotIn(base64.b64encode(self.jpeg).decode()[:40], log)  # the picture isn't kept in the chat log
-        self.app.agent._steady = None  # a few minutes later, her instructions have caught up
+        self.app.agent._steady = None  # a few minutes later, their instructions have caught up
         later = self.c.call("POST", "/api/chat", {"text": "What did I show you?"})[1]
         self.assertTrue(later["reply"])
         self.assertIn("my-plant: My plant (a picture you were sent): A pilea in a terracotta pot", self.brain.calls[-1][0])

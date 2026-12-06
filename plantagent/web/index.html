@@ -79,8 +79,12 @@
         <button role="tab" id="tab-diary" data-tab="diary" aria-selected="false" aria-controls="panel-diary">Diary</button>
         <button role="tab" id="tab-memory" data-tab="memory" aria-selected="false" aria-controls="panel-memory">Memory</button>
         <button role="tab" id="tab-wishes" data-tab="wishes" aria-selected="false" aria-controls="panel-wishes">Wishes <span id="wish-count" class="badge" hidden>0</span></button>
+        <button role="tab" id="tab-projects" data-tab="projects" aria-selected="false" aria-controls="panel-projects">Projects</button>
+        <button role="tab" id="tab-art" data-tab="art" aria-selected="false" aria-controls="panel-art">Art</button>
         <button role="tab" id="tab-library" data-tab="library" aria-selected="false" aria-controls="panel-library">Library</button>
+        <button role="tab" id="tab-wikipedia" data-tab="wikipedia" aria-selected="false" aria-controls="panel-wikipedia">Wikipedia</button>
         <button role="tab" id="tab-notebook" data-tab="notebook" aria-selected="false" aria-controls="panel-notebook">Notebook</button>
+        <button role="tab" id="tab-soil" data-tab="soil" aria-selected="false" aria-controls="panel-soil">Soil</button>
         <button role="tab" id="tab-about" data-tab="about" aria-selected="false" aria-controls="panel-about">About</button>
       </div>
       <div class="actions">
@@ -93,7 +97,11 @@
         <div id="panel-diary" role="tabpanel" aria-labelledby="tab-diary" hidden></div>
         <div id="panel-memory" role="tabpanel" aria-labelledby="tab-memory" hidden></div>
         <div id="panel-wishes" role="tabpanel" aria-labelledby="tab-wishes" hidden></div>
+        <div id="panel-projects" role="tabpanel" aria-labelledby="tab-projects" hidden></div>
+        <div id="panel-art" role="tabpanel" aria-labelledby="tab-art" hidden></div>
         <div id="panel-library" role="tabpanel" aria-labelledby="tab-library" hidden></div>
+        <div id="panel-wikipedia" role="tabpanel" aria-labelledby="tab-wikipedia" hidden></div>
+        <div id="panel-soil" role="tabpanel" aria-labelledby="tab-soil" hidden></div>
         <div id="panel-notebook" role="tabpanel" aria-labelledby="tab-notebook" hidden></div>
         <div id="panel-about" role="tabpanel" aria-labelledby="tab-about" hidden></div>
       </div>
@@ -101,7 +109,7 @@
   </div>
 
   <nav class="nav" aria-label="Switch view">
-    <button type="button" data-pane="chat" aria-pressed="true">Chat</button>
+    <button type="button" data-pane="chat" aria-pressed="true">Chat <span id="unread" class="badge" hidden>0</span></button>
     <button type="button" data-pane="inside" aria-pressed="false">Inside</button>
   </nav>
 </div>

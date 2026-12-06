@@ -2,7 +2,7 @@
 
 The plant can't shrink or convert pictures without an extra library, so this only keeps the ones a brain
 can open as they are (JPEG, PNG, GIF, WebP), checks their size, and can wrap raw PDF picture data
-into a PNG. Everything else is counted as skipped, with a reason her human can read.
+into a PNG. Everything else is counted as skipped, with a reason their human can read.
 """
 from __future__ import annotations
 
@@ -117,7 +117,7 @@ class Collector:
         return marker(len(self.pictures))
 
     def make_page(self, m: str) -> None:
-        """Marks a picture as a scanned page, whose words she should write out rather than describe."""
+        """Marks a picture as a scanned page, whose words they should write out rather than describe."""
         found = MARKER.fullmatch(m)
         if found:
             self.pictures[int(found.group(1)) - 1]["kind"] = "page"
