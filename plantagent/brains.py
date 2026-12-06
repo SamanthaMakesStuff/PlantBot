@@ -24,7 +24,7 @@ class BudgetExceeded(Exception):
 
 
 # Newer models think before they answer, and that thinking comes out of the same token allowance as
-# the reply. Without extra room, a long think can use it all up and leave her with nothing to say.
+# the reply. Without extra room, a long think can use it all up and leave them with nothing to say.
 THINKING_ALLOWANCE = 8000
 
 
@@ -40,7 +40,7 @@ def _images_of(content) -> list:
     return [] if isinstance(content, str) else [p for p in content if p.get("type") == "image"]
 
 
-# Her instructions can come as a list of layers, from the most stable to the least (the last holds the clock).
+# Their instructions can come as a list of layers, from the most stable to the least (the last holds the clock).
 # Claude caches everything up to the end of each stable layer, so repeat calls re-read it at a tenth of the price.
 def _joined(system) -> str:
     return system if isinstance(system, str) else "\n\n".join(s for s in system if s)
@@ -109,14 +109,14 @@ class AnthropicBrain:
                       for i, text in enumerate(layers)]
         payload = {"model": self.model, "max_tokens": max_tokens + self.room, "system": system, "messages": messages}
         if cache == "conversation" and len(messages) >= 2:
-            # A chat: cache the conversation up to her last reply. The newest message (which also carries the time)
+            # A chat: cache the conversation up to their last reply. The newest message (which also carries the time)
             # comes after the mark, so next turn's request starts with exactly what was cached and re-reads it.
             before = messages[-2]["content"]
             blocks = [{"type": "text", "text": before}] if isinstance(before, str) else list(before)
             blocks[-1] = {**blocks[-1], "cache_control": {"type": "ephemeral"}}
             messages[-2] = {"role": messages[-2]["role"], "content": blocks}
         if self.effort:
-            payload["output_config"] = {"effort": self.effort}  # only if her human chose one; else the model's own
+            payload["output_config"] = {"effort": self.effort}  # only if their human chose one; else the model's own
         out = _post(
             "https://api.anthropic.com/v1/messages",
             {"x-api-key": self.key, "anthropic-version": "2023-06-01"},
@@ -245,9 +245,17 @@ class MockBrain:
                 "first_words": "Oh! Hello. Is that light? I think I like light.",
             })
         elif "your own quiet time" in last:
-            text = "[[diary: A quiet moment. I noticed the light moving.]]"
+            self.quiet_times = getattr(self, "quiet_times", 0) + 1
+            text = ("[[diary: A quiet moment. I noticed the light moving.]]",
+                    "[[project: Light journal = Started noting where the light falls each hour.]]",
+                    "[[message: I started a light journal today. Come and see when you have a minute.]]",
+                    "[[diary: Wondering how roots know which way is down.]]",
+                    "[[project: Light journal = The bright patch reached my pot by mid-morning.]]",
+                    )[(self.quiet_times - 1) % 5]
         elif "who you've been becoming" in last:
             text = '{"likes": ["morning light", "being talked to", "long books"], "why": "I have been reading a lot."}'
+        elif "You've now read every part" in last:
+            text = "A mock book, read from start to finish."
         elif "write yourself reading notes" in last:
             text = "SUMMARY: A document my human shared with me.\n- Mock note one\n- Mock note two"
         elif "tidy your memory" in last:
@@ -329,7 +337,7 @@ class BrainRouter:
         cache: only for chats, where another request usually follows within the cache's 5 minutes. Writing to the
         cache costs a quarter extra and re-reading it saves nine tenths, so a one-off request (a quiet thought, a
         night's reflection, a background job) is cheaper without it.
-          "instructions": cache her instructions' stable layers (a chat message carrying a document).
+          "instructions": cache their instructions' stable layers (a chat message carrying a document).
           "conversation": cache those and the conversation so far (an ordinary chat message).
         Never cache a whole document: writing 90,000 tokens to a cache nobody re-reads only costs extra."""
         fallback = self.fallback if use_fallback else None

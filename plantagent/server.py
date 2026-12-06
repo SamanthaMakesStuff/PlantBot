@@ -8,6 +8,7 @@ import base64
 import binascii
 import hmac
 import json
+import re
 import secrets
 import threading
 import time
@@ -15,14 +16,18 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from . import art
+from .artist import WORKSHOP_SETS
 from .brains import BrainError, BudgetExceeded
+from .feelings import BIG
 from .documents import check_picture, extract_document, is_picture
 from .pictures import marker
+from .senses import soil_history, soil_summary
 
 WEB_DIR = Path(__file__).with_name("web")
 STATIC = {"style.css": "text/css; charset=utf-8", "app.js": "application/javascript; charset=utf-8"}
 MAX_BODY = 20_000
-MAX_UPLOAD_BODY = 68_000_000  # a 50 MB file grows by a third when sent as base64
+MAX_UPLOAD_BODY = 101_000_000  # a 75 MB file grows by a third when sent as base64
 MAX_CHAT_CHARS = 2000
 COOKIE = "session"
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
@@ -54,11 +59,11 @@ class App:
         return ok
 
     def about(self) -> dict:
-        """Who she is: what she chose at birth, and what she has changed about herself since."""
+        """Who they are: what they chose at birth, and what they have changed about themselves since."""
         p, born = self.agent.persona, self.mem.load_baseline()
         keep = ("name", "variety", "born", "personality", "voice", "why_this_plant", "likes", "fears", "first_words")
         changeable = ("mood", "interests", "goals", "voice_notes")
-        grown = ("personality", "voice", "likes", "fears")  # what her nightly reflection can update
+        grown = ("personality", "voice", "likes", "fears")  # what their nightly reflection can update
         return {**{k: p.get(k, "") for k in keep},
                 "now": {k: p.get(k, "") for k in changeable},
                 "at_birth": {k: born.get(k, "") for k in changeable + grown}}
@@ -74,6 +79,8 @@ class App:
             "call_budget": self.router.call_budget, "token_budget": self.router.token_budget,
             "brain": getattr(self.router.primary, "name", "?"),
             "last_brain_error": self.router.last_error,
+            "soil": soil_summary(self.mem.dir),
+            "feelings": self.agent.feelings.summary(),
             **sched,
         }
 
@@ -176,7 +183,37 @@ def make_handler(app: App):
             if path == "/api/wishes":
                 return self._json(200, {"items": app.mem.wishes_items()})
             if path == "/api/library":
-                return self._json(200, {"items": app.mem.library_items()})
+                items = app.mem.library_items()
+                for item in items:  # their own notes on each, for their human to read
+                    item["notes"] = app.mem.read_notes(item["id"])[:12000]
+                return self._json(200, {"items": items})
+            if path == "/api/wikipedia":
+                return self._json(200, {"articles": app.mem.wiki_shelf()})
+            if path == "/api/soil":
+                return self._json(200, {"readings": soil_history(app.mem.dir), "now": soil_summary(app.mem.dir)})
+            if path == "/api/projects":
+                return self._json(200, app.mem.projects())
+            if path == "/api/art":
+                studio = app.agent.studio
+                cur = studio.current()
+                return self._json(200, {"available": art.available(), "items": studio.items()[::-1],
+                                        "easel": {"subject": cur["subject"], "round": cur["round"],
+                                                  "rounds": cur["max_rounds"], "kind": cur["kind"]} if cur else None,
+                                        "waiting": len(studio.queue()), "skills": studio.skills(),
+                                        "sets": {k: v[0] for k, v in WORKSHOP_SETS.items()},
+                                        "style_notes": studio.style_notes(), "style_versions": studio.style_versions(),
+                                        "lessons": studio.lessons(),
+                                        "techniques": [{"name": t["name"], "description": t.get("description", ""),
+                                                        "uses": t.get("uses", 0), "ratings": t.get("ratings", [])}
+                                                       for t in studio.techniques().values()]})
+            m = re.match(r"^/api/art/([a-z0-9-]{1,80})(/thumb)?\.png$", path)
+            if m:
+                found = app.agent.studio.image_path(m.group(1), thumb=bool(m.group(2)))
+                if found is None:
+                    return self._json(404, {"message": "That drawing isn't here any more."})
+                return self._send(200, found.read_bytes(), "image/png")
+            if path == "/api/timeline":
+                return self._json(200, {"text": app.mem.timeline()})
             if path == "/api/about":
                 return self._json(200, app.about())
             if path == "/api/activity":
@@ -191,10 +228,11 @@ def make_handler(app: App):
         # ------------------------------------------------------------ POST
         def do_POST(self) -> None:
             path = urlparse(self.path).path
-            if path == "/api/upload" and not self._authed():  # don't accept a big body from a stranger
+            big = path in ("/api/upload", "/api/shelf")
+            if big and not self._authed():  # don't accept a big body from a stranger
                 return self._json(401, {"message": "Please log in."})
             try:
-                data = self._read_json(MAX_UPLOAD_BODY if path == "/api/upload" else MAX_BODY)
+                data = self._read_json(MAX_UPLOAD_BODY if big else MAX_BODY)
             except (ValueError, json.JSONDecodeError) as e:
                 return self._json(400, {"message": str(e) or "Bad request."})
 
@@ -255,14 +293,14 @@ def make_handler(app: App):
                                 "picture": {"mime": mime, "data": base64.b64encode(raw).decode()}}
                     else:
                         entry = app.mem.save_document(name, text, pictures.pictures, pictures.skipped)
-                        shown = app.mem.read_document(entry["id"], 1)[1]  # pictures she hasn't seen yet are explained
+                        shown = app.mem.read_document(entry["id"], 1)[1]  # pictures they haven't seen yet are explained
                         sent = {"title": entry["title"], "text": shown, "id": entry["id"], "part": 1,
                                 "parts": entry["parts"], "make_notes": not entry["pictures_todo"]}
                     parts = entry["parts"]
                     try:
                         reply, notes = app.agent.chat(note, sent)
                     except Exception:
-                        app.mem.discard_document(entry["id"])  # she never saw it, so don't keep it
+                        app.mem.discard_document(entry["id"])  # they never saw it, so don't keep it
                         raise
                     extra = "".join(f", {entry[k]} {label}" for k, label in (
                         ("pictures", "pictures"), ("scanned_pages", "scanned pages"),
@@ -279,6 +317,106 @@ def make_handler(app: App):
                     return self._json(200, {"reply": out[0], "notes": out[1], "document": out[2]})
                 return None
 
+            if path == "/api/shelf":  # books for them to read whenever they like: stored, not read now, no brain call
+                name = str(data.get("name", "")).strip()[:120]
+                if is_picture(name):
+                    return self._json(400, {"message": "Pictures go in the chat, so they can look at them. The shelf is for books and documents."})
+                try:
+                    raw = base64.b64decode(str(data.get("data", "")), validate=True)
+                    text, pictures = extract_document(name, raw)
+                except (ValueError, binascii.Error) as e:
+                    msg = str(e) if isinstance(e, ValueError) and not isinstance(e, binascii.Error) else "That file didn't upload properly. Try again."
+                    return self._json(400, {"message": msg})
+                with app.lock:
+                    entry = app.mem.save_document(name, text, pictures.pictures, pictures.skipped, shelved=True)
+                    app.mem.log("document", f"Put a book on their shelf: {entry['title']} (about {entry['words']:,} words)")
+                    app.agent.feelings.tell_list("your human put these on your shelf, to read whenever you like (open one "
+                                                 "with [[read: id]], or leave them):", f"{entry['title']} ({entry['id']})")
+                return self._json(200, {"document": entry})
+
+            if path == "/api/shelf/read":  # their human asks them to read a book from their shelf, in the background
+                doc_id = str(data.get("id", "")).strip().lower()
+                entry = next((e for e in app.mem.library_items() if e["id"] == doc_id), None)
+                if not entry:
+                    return self._json(404, {"message": "That book isn't in their library any more."})
+                with app.lock:
+                    if not app.mem.take_off_shelf(doc_id):
+                        return self._json(409, {"message": "They have already started that one."})
+                    app.mem.log("document", f"Your human asked them to read: {entry['title']}")
+                    app.agent.feelings.tell(f"your human asked you to read \"{entry['title']}\" ({doc_id}) from your "
+                                            "shelf. You're reading it in the background now, part by part, making notes; "
+                                            "you can open it yourself too.")
+                return self._json(200, {"ok": True})
+
+            if path == "/api/library/remove":
+                doc_id = str(data.get("id", "")).strip().lower()
+                entry = next((e for e in app.mem.library_items() if e["id"] == doc_id), None)
+                if not entry:
+                    return self._json(404, {"message": "That document isn't in the library any more."})
+                with app.lock:
+                    app.mem.discard_document(doc_id)
+                    app.mem.log("document", f"Removed from the library: {entry['title']}")
+                    app.agent.feelings.tell(f"your human took \"{entry['title']}\" ({doc_id}) out of your library. "
+                                            "It was a spare or an old copy; nothing is wrong.")
+                return self._json(200, {"items": app.mem.library_items()})
+
+            if path == "/api/projects":
+                key, action = str(data.get("key", "")), data.get("action")
+                if action not in ("pause", "resume"):
+                    return self._json(400, {"message": "Action must be pause or resume."})
+                with app.lock:
+                    project = app.mem.set_project_pause(key, action == "pause")
+                    if not project:
+                        return self._json(404, {"message": "That project isn't there, or it's finished."})
+                    if action == "pause":
+                        app.mem.log("project", f"Your human paused {project['name']} for two weeks")
+                        app.agent.feelings.tell(f"your human paused your project \"{project['name']}\" for two weeks, "
+                                                "so it can rest. You'll be asked about it when the time is up.")
+                    else:
+                        app.mem.log("project", f"Your human picked {project['name']} up again")
+                        app.agent.feelings.tell(f"your human picked your project \"{project['name']}\" up again.")
+                return self._json(200, app.mem.projects())
+
+            if path == "/api/art/remove":
+                with app.lock:
+                    item = app.agent.studio.remove(str(data.get("id", "")).strip().lower())
+                    if not item:
+                        return self._json(404, {"message": "That drawing isn't here any more."})
+                    app.mem.log("art", f"Removed a drawing: {item['title']}")
+                    app.agent.feelings.tell(f"your human took your drawing \"{item['title']}\" out of your sketchbook. "
+                                            "Nothing is wrong; it was their choice.")
+                return self._json(200, {"ok": True})
+
+            if path == "/api/art/rate":
+                rating, note = data.get("rating"), str(data.get("note", ""))[:500]
+                if not isinstance(rating, int) or isinstance(rating, bool) or not 1 <= rating <= 5:
+                    return self._json(400, {"message": "A rating is a whole number from 1 to 5."})
+                with app.lock:
+                    item = app.agent.studio.rate(str(data.get("id", "")).strip().lower(), rating, note)
+                if not item:
+                    return self._json(404, {"message": "That drawing isn't here any more."})
+                app.mem.log("art", f"Your human rated \"{item['title']}\" {rating} out of 5")
+                return self._json(200, {"ok": True})
+
+            if path == "/api/art/workshop":
+                if not art.available():
+                    return self._json(409, {"message": "The drawing medium isn't set up yet. To set it up, close PlantBot and double-click \"Set up drawing\" in the PlantBot folder."})
+                which = str(data.get("set", "basics"))
+                if which not in WORKSHOP_SETS:
+                    return self._json(400, {"message": "That workshop doesn't exist."})
+                with app.lock:
+                    added = app.agent.studio.request_workshop(by="human", set_name=which)
+                    if added:
+                        app.mem.log("art", f"Your human started the workshop: {WORKSHOP_SETS[which][0]} ({added} exercises)")
+                        app.agent.feelings.tell("your human has started the drawing workshop for you: a few exercises "
+                                                "to learn how your materials behave. You'll work through them in the "
+                                                "background, and you can go back to any of them later.")
+                return self._json(200, {"added": added})
+
+            if path == "/api/seen":  # their human has read what they wrote to them
+                app.agent.feelings.seen()
+                return self._json(200, {"ok": True})
+
             if path == "/api/think":
                 out = self._brain_call(lambda: app.agent.think())
                 if out is not None:
@@ -293,19 +431,20 @@ def make_handler(app: App):
 
             if path == "/api/wishes":
                 wid, status = str(data.get("id", "")), data.get("status")
-                if status not in ("yes", "not_now", "open"):
-                    return self._json(400, {"message": "Status must be yes, not_now or open."})
+                if status not in ("yes", "not_now", "open", "ready"):
+                    return self._json(400, {"message": "Status must be yes, not_now, open or ready."})
                 wish = next((w for w in app.mem.wishes_items() if w["id"] == wid), None)
                 if not wish:
                     return self._json(404, {"message": "That wish isn't in the list any more."})
                 with app.lock:
                     if status != wish["status"]:
                         app.mem.set_wish_status(wid, status)
+                        # The wish list in their instructions is the record of every answer, so no memory line is
+                        # written: a line saying "yes" stayed in memory for ever and made them think they had abilities.
                         if status == "yes":
-                            app.mem.remember(
-                                f"My human said yes to my wish: {wish['text']}. I only have that ability once they tell me it is ready.")
-                        elif status == "not_now":
-                            app.mem.remember(f"My human said not now to my wish: {wish['text']}")
+                            if app.agent.feelings.once_today("wish:" + wid):  # saying yes twice isn't two lifts
+                                app.agent.feelings.feel(f"their human said yes to a wish ({wish['text'][:80]})",
+                                                        BIG, curiosity=10)
                         app.mem.log("wish_" + status, wish["text"])
                 return self._json(200, {"items": app.mem.wishes_items()})
 

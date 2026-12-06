@@ -2,7 +2,7 @@
 
 Supported: .txt .md .markdown .csv .json .html .htm .docx .epub .pdf
 Pictures (in Word, EPUB and PDF files) are marked in the text with ⟦n⟧ and returned separately;
-The plant looks at them later, in the background, and her descriptions replace the markers.
+The plant looks at them later, in the background, and their descriptions replace the markers.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from urllib.parse import unquote
 from .pdf import pdf_text
 from .pictures import MAX_PICTURE_BYTES, MAX_SIDE, Collector, MARKER, size, sniff, unmark
 
-MAX_UPLOAD_BYTES = 50_000_000  # big PDFs are mostly pictures, which are skipped
+MAX_UPLOAD_BYTES = 75_000_000  # big PDFs are mostly pictures, which are skipped
 MAX_TEXT_CHARS = 2_050_000  # the library keeps 2,000,000, so there's no point reading past that
 MAX_UNPACKED_BYTES = 60_000_000  # all the pages of an EPUB together, after unzipping
 MAX_PICTURE_TOTAL = 200_000_000  # all the pictures in one Word file or EPUB together
@@ -35,7 +35,7 @@ def is_picture(name: str) -> bool:
 
 
 def check_picture(name: str, raw: bytes) -> str:
-    """Checks a picture someone is sending her. Returns its media type, or raises ValueError with a message fit
+    """Checks a picture someone is sending them. Returns its media type, or raises ValueError with a message fit
     to show the user."""
     if PurePath(name or "").suffix.lower() in (".heic", ".heif"):
         raise ValueError("That photo is in HEIC format, which your plant can't open. On an iPhone, share it as a JPEG "
@@ -212,7 +212,7 @@ def extract_document(name: str, raw: bytes):
     """Returns (text with ⟦n⟧ picture markers, pictures.Collector), or raises ValueError with a message
     fit to show the user."""
     if len(raw) > MAX_UPLOAD_BYTES:
-        raise ValueError("That file is too big. The limit is 50 MB.")
+        raise ValueError("That file is too big. The limit is 75 MB.")
     ext = PurePath(name or "").suffix.lower()
     pictures = Collector()
     if ext in TEXT_TYPES:

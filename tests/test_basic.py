@@ -163,7 +163,7 @@ class BrainRequestTests(unittest.TestCase):
         self.assertEqual(result.text, "Hello!")
         self.assertEqual(result.stop, "end_turn")
         self.assertEqual(payload["max_tokens"], 700 + THINKING_ALLOWANCE)
-        self.assertNotIn("output_config", payload)  # thinking isn't limited unless her human chooses to
+        self.assertNotIn("output_config", payload)  # thinking isn't limited unless their human chooses to
         _, payload = self.run_brain(AnthropicBrain("k", "claude-haiku-5-5", effort="high", thinking_allowance=20000), reply)
         self.assertEqual(payload["output_config"], {"effort": "high"})
         self.assertEqual(payload["max_tokens"], 20700)
@@ -266,7 +266,7 @@ class GrowthTests(unittest.TestCase):
         self.assertEqual(notes[0], "looked back: Jo ferns")
         sent = self.brain.calls[-1][1][-1]["content"]
         self.assertIn("sister is called Jo and loves ferns", sent)
-        self.assertIn("Talked about Jo's ferns today.", sent)
+        self.assertIn("Talked about Jo's ferns today (", sent)
         recalls = [e for e in self.mem.activity() if e["kind"] == "recall"]
         self.assertEqual(len(recalls), 1)
 
@@ -295,7 +295,8 @@ class GrowthTests(unittest.TestCase):
         self.assertEqual(len(p["likes"]), 6)
         self.assertEqual((p["name"], p["variety"], p["fears"]), (born["name"], born["variety"], born["fears"]))
         self.assertIn("Grew overnight. Likes are now: physics", " ".join(e["text"] for e in self.mem.activity()))
-        self.assertIn("Looking back tonight: I have been reading about the stars.", self.mem.read_diary_tail())
+        self.assertIn("Looking back tonight", self.mem.read_diary_tail())  # 'tonight' gets the actual date added
+        self.assertIn("I have been reading about the stars.", self.mem.read_diary_tail())
         self.assertIn("Thoughtful and quietly brilliant.", self.agent._system_prompt())
 
     def test_reflection_can_change_nothing_and_failures_dont_spoil_sleep(self):

@@ -144,7 +144,12 @@ class WebTests(unittest.TestCase):
         wid = wishes[0]["id"]
         status, body, _ = self.c.call("POST", "/api/wishes", {"id": wid, "status": "yes"})
         self.assertEqual(body["items"][0]["status"], "yes")
-        self.assertIn("said yes to my wish: a brighter window", self.app.mem.read_memory())
+        self.assertNotIn("a brighter window", self.app.mem.read_memory())  # the wish list is the record
+        self.assertIn("a brighter window (your human said yes, and it is not ready yet",
+                      self.app.agent._wish_lines())
+        self.assertEqual(self.c.call("POST", "/api/wishes", {"id": wid, "status": "ready"})[1]["items"][0]["status"], "ready")
+        self.assertIn("now ready for you to use", self.app.agent._wish_lines())
+        self.c.call("POST", "/api/wishes", {"id": wid, "status": "yes"})
         self.assertEqual(self.c.call("POST", "/api/wishes", {"id": wid, "status": "bogus"})[0], 400)
         self.assertEqual(self.c.call("POST", "/api/wishes", {"id": "missing", "status": "yes"})[0], 404)
         self.c.call("POST", "/api/wishes", {"id": wid, "status": "open"})

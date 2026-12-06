@@ -17,8 +17,9 @@ const LABELS = {
   thought: "Had a quiet thought", sleep: "Slept", error: "Ran into a problem",
   document: "Was given a document", read: "Read a document", notes: "Made reading notes",
   recall: "Looked back through their memories", pictures: "Looked at pictures",
-  wikipedia: "Looked something up on Wikipedia", learn: "Learnt something",
-  wish_yes: "You said yes to a wish", wish_not_now: "You said not now to a wish", wish_open: "You reopened a wish",
+  wikipedia: "Looked something up on Wikipedia", learn: "Learnt something", senses: "Felt something",
+  feelings: "How they feel", project: "Worked on a project", message: "Wrote to you", held: "Held back a message", art: "Drew or looked at a chart",
+  wish_yes: "You said yes to a wish", wish_not_now: "You said not now to a wish", wish_open: "You reopened a wish", wish_ready: "You said a wish is ready",
 };
 
 async function api(path, body) {
@@ -87,10 +88,14 @@ function renderState(s) {
   $("name").textContent = s.name;
   document.title = s.name;
   let sub = s.variety + ".";
+  const f = s.feelings;
   if (s.night) sub += " Asleep.";
+  else if (f) sub += " Feeling " + f.mood_word + ", energy " + f.energy_word + ".";
   else if (s.mood) sub += " Feeling " + s.mood + ".";
+  if (s.soil && s.soil.fresh) sub += " Soil " + s.soil.word + ", " + s.soil.moisture + "%.";
   $("subtitle").textContent = sub;
   $("avatar").classList.toggle("asleep", !!s.night);
+  showUnread(f ? f.unread : 0);
   $("text").placeholder = "Write to " + s.name;
   $("empty-chat").textContent = "Say hello to " + s.name + ". Everything you write here is kept in the chat log.";
   if (s.call_budget > 0) {
@@ -105,10 +110,28 @@ function renderState(s) {
 }
 async function refreshState() { renderState(await api("/api/state")); }
 
+// When they have written to you on their own: show it if the chat is on screen, otherwise mark the Chat button.
+function chatOnScreen() {
+  return !document.hidden && (window.matchMedia("(min-width: 920px)").matches || $("app").dataset.pane === "chat");
+}
+let showingUnread = false;
+function showUnread(n) {
+  $("unread").hidden = !n;
+  $("unread").textContent = String(n || 0);
+  document.title = (n ? "(" + n + ") " : "") + S.name;
+  if (!n || S.busy || showingUnread || !chatOnScreen()) return;
+  showingUnread = true;
+  loadChat().then(() => api("/api/seen", {})).then(() => {
+    $("unread").hidden = true;
+    document.title = S.name;
+  }).catch(() => {}).then(() => { showingUnread = false; });
+}
+
 // ---------------------------------------------------------------- chat
-function addMessage(role, text, notes) {
+function addMessage(role, text, notes, wroteAt) {
   $("empty-chat").hidden = true;
   const m = el("div", "msg " + (role === "user" ? "you" : "plant"));
+  if (wroteAt !== undefined) m.appendChild(el("span", "wrote", S.name + " wrote to you" + (wroteAt ? ", " + when(wroteAt) : "")));
   m.appendChild(document.createTextNode(text));
   if (notes && notes.length) {
     const box = el("div", "notes");
@@ -131,7 +154,7 @@ async function loadChat() {
   const { messages } = await api("/api/chat");
   const box = $("messages");
   box.querySelectorAll(".msg, .notice").forEach((n) => n.remove());
-  messages.forEach((m) => addMessage(m.role, m.content));
+  messages.forEach((m) => addMessage(m.role, m.content, null, m.unprompted ? m.t : undefined));
   $("empty-chat").hidden = messages.length > 0;
 }
 
@@ -159,7 +182,7 @@ $("attached-remove").addEventListener("click", () => { setAttached(null); $("fil
 $("file").addEventListener("change", () => {
   const f = $("file").files[0];
   if (!f) return;
-  if (f.size > 50000000) { toast("That file is over 50 MB. Try a shorter one."); $("file").value = ""; return; }
+  if (f.size > 75000000) { toast("That file is over 75 MB. Try a shorter one."); $("file").value = ""; return; }
   const reader = new FileReader();
   reader.onload = () => {
     const bytes = new Uint8Array(reader.result);
@@ -271,6 +294,14 @@ async function loadMemory() {
   const p = $("panel-memory");
   p.textContent = "";
   if (!items.length) { p.appendChild(emptyNote(S.name + " hasn't remembered anything yet. Tell them something about you.")); return; }
+  try {
+    const { text } = await api("/api/timeline");
+    if (text) {
+      p.appendChild(el("p", "group-title", "The last seven days"));
+      text.split("\n").forEach((line) => p.appendChild(el("p", "time", line)));
+      p.appendChild(el("p", "group-title", "Everything they remember"));
+    }
+  } catch (e) { /* the memory list below still shows */ }
   const ul = el("ul", "facts");
   items.slice().reverse().forEach((i) => {
     const li = el("li");
@@ -327,7 +358,14 @@ function renderWishes(items) {
         no.addEventListener("click", () => setWish(w.id, "not_now", "Said not now"));
         row.append(yes, no);
       } else {
-        row.appendChild(el("span", "status" + (w.status === "yes" ? "" : " no"), w.status === "yes" ? "You said yes" : "You said not now"));
+        row.appendChild(el("span", "status" + (w.status === "not_now" ? " no" : ""),
+          w.status === "ready" ? "Ready for them to use" : w.status === "yes" ? "You said yes" : "You said not now"));
+        if (w.status === "yes") {
+          const ready = el("button", "", "Mark as ready");
+          ready.type = "button";
+          ready.addEventListener("click", () => setWish(w.id, "ready", "Marked as ready"));
+          row.appendChild(ready);
+        }
         const re = el("button", "", "Reopen");
         re.type = "button";
         re.addEventListener("click", () => setWish(w.id, "open", "Reopened"));
@@ -340,11 +378,147 @@ function renderWishes(items) {
   group("", open, false);
   group("Decided", items.filter((w) => w.status !== "open"), true);
 }
+function notesBox(label, text) {
+  const d = el("details", "own-notes");
+  d.appendChild(el("summary", "", label));
+  d.appendChild(el("p", "text", text));
+  return d;
+}
+
+async function removeDocument(d) {
+  if (!window.confirm("Remove \"" + d.title + "\" from " + S.name + "'s library? Their notes on it go too. This can't be undone.")) return;
+  try {
+    await api("/api/library/remove", { id: d.id });
+    toast("Removed");
+    await loadLibrary();
+  } catch (err) { toast(err.message); }
+}
+
+async function loadWikipedia() {
+  const { articles } = await api("/api/wikipedia");
+  const p = $("panel-wikipedia");
+  p.textContent = "";
+  if (!articles.length) { p.appendChild(emptyNote(S.name + " hasn't read anything on Wikipedia yet. Every article they read is listed here, with their notes.")); return; }
+  articles.forEach((a) => {
+    const row = el("div", "lib");
+    const title = el("p", "title");
+    const link = el("a", "", a.title);
+    link.href = a.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    title.appendChild(link);
+    row.appendChild(title);
+    const n = a.reads.length;
+    row.appendChild(el("p", "time", (n === 1 ? "Read once, " : "Read " + n + " times, last ") + when(a.reads[n - 1])));
+    if (a.notes.length) {
+      const ul = el("ul", "facts");
+      a.notes.slice().reverse().forEach((note) => {
+        const li = el("li");
+        li.appendChild(el("span", "time", when(note.t)));
+        li.appendChild(document.createTextNode(note.text));
+        ul.appendChild(li);
+      });
+      row.appendChild(ul);
+    }
+    p.appendChild(row);
+  });
+}
+
+const SVG = "http://www.w3.org/2000/svg";
+function svg(tag, attrs, text) {
+  const n = document.createElementNS(SVG, tag);
+  Object.keys(attrs || {}).forEach((k) => n.setAttribute(k, attrs[k]));
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+
+// One small line chart: time along the bottom, the lowest and highest values marked at the side.
+function lineChart(title, unit, rows, key) {
+  const points = rows.filter((r) => typeof r[key] === "number");
+  const box = el("div", "chart");
+  if (!points.length) return box;
+  const last = points[points.length - 1][key];
+  box.appendChild(el("p", "label", title + ": " + last.toLocaleString() + unit));
+  const W = 600, H = 130, L = 46, R = 8, T = 10, B = 22;
+  let lo = Math.min.apply(null, points.map((r) => r[key])), hi = Math.max.apply(null, points.map((r) => r[key]));
+  if (hi === lo) { hi += 1; lo -= 1; }
+  const t0 = points[0].ts, t1 = points[points.length - 1].ts || t0 + 1;
+  const x = (r) => L + (W - L - R) * (t1 === t0 ? 1 : (r.ts - t0) / (t1 - t0));
+  const y = (r) => T + (H - T - B) * (1 - (r[key] - lo) / (hi - lo));
+  const s = svg("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": title + " over the last two weeks, from " + lo.toLocaleString() + " to " + hi.toLocaleString() + unit });
+  s.appendChild(svg("line", { x1: L, y1: T, x2: W - R, y2: T, class: "grid" }));
+  s.appendChild(svg("line", { x1: L, y1: H - B, x2: W - R, y2: H - B, class: "grid" }));
+  s.appendChild(svg("text", { x: L - 6, y: T + 4, "text-anchor": "end" }, hi.toLocaleString()));
+  s.appendChild(svg("text", { x: L - 6, y: H - B + 4, "text-anchor": "end" }, lo.toLocaleString()));
+  const day = (ts) => new Date(ts * 1000).toLocaleDateString([], { day: "numeric", month: "short" });
+  s.appendChild(svg("text", { x: L, y: H - 5 }, day(t0)));
+  s.appendChild(svg("text", { x: W - R, y: H - 5, "text-anchor": "end" }, day(t1)));
+  if (points.length > 1) s.appendChild(svg("polyline", { points: points.map((r) => x(r).toFixed(1) + "," + y(r).toFixed(1)).join(" "), class: "line" }));
+  s.appendChild(svg("circle", { cx: x(points[points.length - 1]), cy: y(points[points.length - 1]), r: 4, class: "dot" }));
+  box.appendChild(s);
+  return box;
+}
+
+async function loadSoil() {
+  const { readings, now } = await api("/api/soil");
+  const p = $("panel-soil");
+  p.textContent = "";
+  if (!readings.length) { p.appendChild(emptyNote(now ? "No readings in the last two weeks. Each new reading from the soil sensor is kept here." : S.name + " has no soil sensor connected yet. When they do, every reading is kept here.")); return; }
+  const last = readings[readings.length - 1];
+  p.appendChild(el("p", "soft small", "Latest reading " + when(last.t) + (now && now.fresh ? ", soil " + now.word : now ? ". The sensor has gone quiet since" : "") + ". " + readings.length + " readings in the last two weeks, kept by the program."));
+  p.appendChild(lineChart("Moisture", "%", readings, "moisture"));
+  p.appendChild(lineChart("Light", " lux", readings, "light_lux"));
+  p.appendChild(lineChart("Soil salts", " µS/cm", readings, "conductivity"));
+  p.appendChild(lineChart("Temperature at their roots", " °C", readings, "temperature_c"));
+}
+
+function readAsBase64(f) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const bytes = new Uint8Array(reader.result);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      resolve(btoa(bin));
+    };
+    reader.onerror = () => reject(new Error("Couldn't read " + f.name + "."));
+    reader.readAsArrayBuffer(f);
+  });
+}
+
+async function addToShelf(files) {
+  let done = 0;
+  const failed = [];
+  for (const f of files) {
+    if (f.size > 75000000) { failed.push(f.name + " (over 75 MB)"); continue; }
+    toast("Adding " + f.name + " (" + (done + failed.length + 1) + " of " + files.length + ")...");
+    try {
+      await api("/api/shelf", { name: f.name, data: await readAsBase64(f) });
+      done += 1;
+    } catch (e) { failed.push(f.name + " (" + e.message + ")"); }
+  }
+  toast("Added " + done + (done === 1 ? " book" : " books") + " to their shelf" + (failed.length ? ". Not added: " + failed.join("; ") : "."));
+  loadLibrary();
+}
+
 async function loadLibrary() {
   const { items } = await api("/api/library");
   const p = $("panel-library");
   p.textContent = "";
-  if (!items.length) { p.appendChild(emptyNote("Nothing here yet. Use Attach in the chat to share a document with " + S.name + ".")); return; }
+  const bar = el("div", "art-bar");
+  const pick = document.createElement("input");
+  pick.type = "file";
+  pick.multiple = true;
+  pick.className = "sr";
+  pick.accept = ".txt,.md,.markdown,.csv,.json,.html,.htm,.docx,.epub,.pdf";
+  pick.addEventListener("change", () => { if (pick.files.length) addToShelf(Array.from(pick.files)); });
+  const add = el("button", "", "Add books to their shelf");
+  add.type = "button";
+  add.addEventListener("click", () => pick.click());
+  bar.append(pick, add);
+  bar.appendChild(el("p", "soft small", "Books on their shelf aren't read straight away. " + S.name + " sees the list and opens one when they choose."));
+  p.appendChild(bar);
+  if (!items.length) { p.appendChild(emptyNote("Nothing here yet. Use Attach in the chat to share a document with " + S.name + ", or add books to their shelf.")); return; }
   items.forEach((d) => {
     const row = el("div", "lib");
     row.appendChild(el("p", "title", d.title));
@@ -353,14 +527,224 @@ async function loadLibrary() {
     if (d.pictures_todo) row.appendChild(el("p", "summary soft", d.kind === "picture" ? "Looking at it..." : (d.scanned_pages ? (d.pictures ? "Reading scanned pages and pictures" : "Reading scanned pages") : "Looking at pictures") + " (" + d.pictures_todo + " to go)..."));
     else if (d.summary) row.appendChild(el("p", "summary", d.summary));
     else if (d.notes_todo.length) row.appendChild(el("p", "summary soft", "Making reading notes..."));
+    if (d.shelved) {
+      row.appendChild(el("p", "time", "On their shelf, not opened yet."));
+      const ask = el("button", "quiet", "Ask them to read it");
+      ask.type = "button";
+      ask.addEventListener("click", async () => {
+        try { await api("/api/shelf/read", { id: d.id }); toast("Asked them to read it"); loadLibrary(); } catch (e) { toast(e.message); }
+      });
+      row.appendChild(ask);
+    } else if (d.progress) row.appendChild(el("p", "time", "They have " + d.progress + "."));
+    if (d.notes) row.appendChild(notesBox("Their notes", d.notes));
+    const remove = el("button", "quiet", "Remove");
+    remove.type = "button";
+    remove.addEventListener("click", () => removeDocument(d));
+    row.appendChild(remove);
     p.appendChild(row);
   });
+}
+
+let artShowWorkshop = false;
+
+async function loadArt() {
+  const data = await api("/api/art");
+  const p = $("panel-art");
+  p.textContent = "";
+  if (!data.available) { p.appendChild(emptyNote("The drawing medium isn't set up yet, so " + S.name + " can't draw. To set it up, close PlantBot and double-click \"Set up drawing\" in the PlantBot folder (on a Raspberry Pi: bash art/setup.sh).")); return; }
+  const bar = el("div", "art-bar");
+  if (data.easel) bar.appendChild(el("p", "soft small", "On their easel: " + data.easel.subject + " (round " + data.easel.round + " of " + data.easel.rounds + ")" + (data.waiting ? ", " + data.waiting + " waiting" : "")));
+  else if (data.waiting) bar.appendChild(el("p", "soft small", data.waiting + " waiting to be drawn"));
+  Object.keys(data.sets).forEach((key) => {
+    const ws = el("button", "", "Start workshop: " + data.sets[key].toLowerCase());
+    ws.type = "button";
+    ws.addEventListener("click", async () => {
+      try { const r = await api("/api/art/workshop", { set: key }); toast(r.added ? "Started the workshop" : "That workshop is already waiting"); loadArt(); } catch (e) { toast(e.message); }
+    });
+    bar.appendChild(ws);
+  });
+  const filter = el("button", "", artShowWorkshop ? "Show drawings" : "Show workshop");
+  filter.type = "button";
+  filter.addEventListener("click", () => { artShowWorkshop = !artShowWorkshop; loadArt(); });
+  bar.appendChild(filter);
+  p.appendChild(bar);
+  const items = data.items.filter((it) => (it.kind === "workshop") === artShowWorkshop);
+  if (!items.length) { p.appendChild(emptyNote(artShowWorkshop ? "No workshop pieces yet." : S.name + " hasn't finished a drawing yet. Their drawings appear here.")); return; }
+  const grid = el("div", "art-grid");
+  items.forEach((it) => {
+    const b = el("button", "art-thumb");
+    b.type = "button";
+    const img = document.createElement("img");
+    img.src = "/api/art/" + encodeURIComponent(it.id) + "/thumb.png";
+    img.alt = it.title;
+    img.loading = "lazy";
+    b.appendChild(img);
+    b.appendChild(el("span", "small", it.title));
+    b.addEventListener("click", () => openArt(it));
+    grid.appendChild(b);
+  });
+  p.appendChild(grid);
+  if (data.style_notes) {
+    p.appendChild(el("p", "group-title", "Their style notes"));
+    data.style_notes.split("\n").forEach((line) => { if (line.trim()) p.appendChild(el("p", "text", line)); });
+    if (data.style_versions.length > 1) {
+      const d = document.createElement("details");
+      d.appendChild(el("summary", "small", "Earlier versions (" + (data.style_versions.length - 1) + ")"));
+      data.style_versions.slice(0, -1).reverse().forEach((v) => {
+        d.appendChild(el("p", "time", v.t));
+        d.appendChild(el("p", "soft small", v.text));
+      });
+      p.appendChild(d);
+    }
+  }
+  if (data.lessons) {
+    p.appendChild(el("p", "group-title", "Their lessons so far"));
+    data.lessons.split("\n").forEach((line) => { if (line.trim()) p.appendChild(el("p", "soft small", line)); });
+  }
+  if (data.techniques.length) {
+    p.appendChild(el("p", "group-title", "Their techniques"));
+    const ul = el("ul", "facts");
+    data.techniques.forEach((t) => {
+      const li = el("li");
+      li.appendChild(el("span", "time", "used " + t.uses + (t.uses === 1 ? " time" : " times")));
+      li.appendChild(document.createTextNode(t.name + (t.description ? ": " + t.description : "")));
+      ul.appendChild(li);
+    });
+    p.appendChild(ul);
+  }
+}
+
+function closeArt() { const v = $("art-viewer"); if (v) v.remove(); }
+
+function openArt(it) {
+  closeArt();
+  const v = el("div", "art-viewer");
+  v.id = "art-viewer";
+  v.setAttribute("role", "dialog");
+  v.setAttribute("aria-label", it.title);
+  const box = el("div", "art-viewer-box");
+  const close = el("button", "", "Close");
+  close.type = "button";
+  close.addEventListener("click", closeArt);
+  box.appendChild(close);
+  const img = document.createElement("img");
+  img.src = "/api/art/" + encodeURIComponent(it.id) + ".png";
+  img.alt = it.statement || it.title;
+  box.appendChild(img);
+  box.appendChild(el("p", "title", it.title));
+  const f = it.feelings || {};
+  box.appendChild(el("p", "time", "Drawn " + when(it.created) + ", " + it.subject + (it.kind === "workshop" ? ", workshop attempt " + it.attempt : "") + ". Mood " + f.mood + ", energy " + f.energy + ", curiosity " + f.curiosity + "."));
+  if (it.statement) box.appendChild(el("p", "text", it.statement));
+  if (it.reflection) box.appendChild(el("p", "soft small", "Afterwards they wrote: " + it.reflection));
+  if (it.rating) box.appendChild(el("p", "soft small", "Their own rating: " + it.rating + " out of 5"));
+  if (it.feedback && it.feedback.length) box.appendChild(el("p", "soft small", "Measured: " + it.feedback.join(" ")));
+  if (it.judgement) box.appendChild(el("p", "soft small", "Their comparison: " + it.judgement));
+  if (it.tags && it.tags.length) box.appendChild(el("p", "soft small", "Tags: " + it.tags.join(", ")));
+  if (it.series_comparison) box.appendChild(el("p", "soft small", (it.series && it.series.kind === "study" ? "Comparing the versions" : "Comparing the tries") + ": " + it.series_comparison));
+  const rate = el("div", "row");
+  rate.appendChild(el("span", "small", "Your rating: "));
+  const note = document.createElement("input");
+  note.type = "text";
+  note.maxLength = 500;
+  note.placeholder = "A note, if you like";
+  note.value = it.human_note || "";
+  [1, 2, 3, 4, 5].forEach((n) => {
+    const b = el("button", it.human_rating === n ? "yes" : "", String(n));
+    b.type = "button";
+    b.setAttribute("aria-label", "Rate " + n + " out of 5");
+    b.addEventListener("click", async () => {
+      try { await api("/api/art/rate", { id: it.id, rating: n, note: note.value }); it.human_rating = n; it.human_note = note.value; toast("Rated " + n); openArt(it); } catch (e) { toast(e.message); }
+    });
+    rate.appendChild(b);
+  });
+  box.appendChild(rate);
+  box.appendChild(note);
+  const rm = el("button", "", "Remove");
+  rm.type = "button";
+  rm.addEventListener("click", async () => {
+    try { await api("/api/art/remove", { id: it.id }); toast("Removed"); closeArt(); loadArt(); } catch (e) { toast(e.message); }
+  });
+  box.appendChild(rm);
+  v.appendChild(box);
+  v.addEventListener("click", (e) => { if (e.target === v) closeArt(); });
+  document.body.appendChild(v);
+  close.focus();
+}
+
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeArt(); });
+
+async function loadProjects() {
+  const { projects, goals } = await api("/api/projects");
+  const p = $("panel-projects");
+  p.textContent = "";
+  if (!projects.length) p.appendChild(emptyNote(S.name + " hasn't started a project or hobby yet. When they choose something to keep up, it appears here."));
+  projects.slice().reverse().forEach((pr) => {
+    const box = el("div", "project");
+    box.appendChild(el("p", "title", pr.name));
+    box.appendChild(el("p", "time", "Started " + when(pr.started) + (pr.status === "finished" ? ", finished" : "") + (pr.status === "paused" ? ", paused until " + when(pr.paused_until) : "") + ", " + pr.notes.length + (pr.notes.length === 1 ? " note" : " notes")));
+    if (pr.status === "going" || pr.status === "paused") {
+      const pause = pr.status === "going";
+      const btn = el("button", "", pause ? "Pause for two weeks" : "Pick up again");
+      btn.type = "button";
+      btn.addEventListener("click", async () => {
+        try { await api("/api/projects", { key: pr.key, action: pause ? "pause" : "resume" }); toast(pause ? "Paused" : "Picked up again"); loadProjects(); }
+        catch (e) { toast(e.message); }
+      });
+      box.appendChild(btn);
+    }
+    const ul = el("ul", "facts");
+    pr.notes.slice().reverse().forEach((n) => {
+      const li = el("li");
+      li.appendChild(el("span", "time", when(n.t)));
+      li.appendChild(document.createTextNode(n.text));
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    p.appendChild(box);
+  });
+  if (goals.length) {
+    p.appendChild(el("p", "group-title changed", "How their goals have changed"));
+    const ul = el("ul", "facts");
+    goals.slice().reverse().forEach((g) => {
+      const li = el("li");
+      li.appendChild(el("span", "time", when(g.t)));
+      li.appendChild(document.createTextNode(g.text));
+      ul.appendChild(li);
+    });
+    p.appendChild(ul);
+  }
+}
+
+function feelingRow(label, word, n) {
+  const row = el("div", "feeling");
+  row.appendChild(el("p", "label", label + ": " + word));
+  const meter = el("div", "meter");
+  meter.setAttribute("role", "progressbar");
+  meter.setAttribute("aria-label", label);
+  meter.setAttribute("aria-valuemin", "0");
+  meter.setAttribute("aria-valuemax", "100");
+  meter.setAttribute("aria-valuenow", String(n));
+  const bar = el("span");
+  bar.style.width = n + "%";
+  meter.appendChild(bar);
+  row.appendChild(meter);
+  return row;
 }
 
 async function loadAbout() {
   const a = await api("/api/about");
   const p = $("panel-about");
   p.textContent = "";
+  const f = S.state && S.state.feelings;
+  if (f) {
+    const box = el("div", "about feelings");
+    box.appendChild(el("p", "group-title", "How they feel right now"));
+    box.appendChild(feelingRow("Mood", f.mood_word, f.mood));
+    box.appendChild(feelingRow("Energy", f.energy_word, f.energy));
+    box.appendChild(feelingRow("Curiosity", f.curiosity_word, f.curiosity));
+    if (f.because.length) box.appendChild(el("p", "soft small", "Lately: " + f.because.join("; ") + "."));
+    p.appendChild(box);
+  }
   const words = (v) => (Array.isArray(v) ? v.join(", ") : v || "");
   const section = (title, value, first) => {
     if (!words(value)) return;
@@ -377,7 +761,7 @@ async function loadAbout() {
   section("Fears", a.fears, a.at_birth.fears);
   section("Their first words", a.first_words);
   p.appendChild(el("p", "group-title changed", "What they have made their own since"));
-  const labels = { mood: "Mood", interests: "Interests", goals: "Goals", voice_notes: "Notes on their voice" };
+  const labels = { mood: "Their own words for their mood", interests: "Interests", goals: "Goals", voice_notes: "Notes on their voice" };
   Object.keys(labels).forEach((k) => {
     const row = el("div", "about");
     row.appendChild(el("p", "label", labels[k]));
@@ -390,20 +774,21 @@ async function loadAbout() {
 async function loadWishes() { renderWishes((await api("/api/wishes")).items); }
 
 function refreshTab(tab) {
-  const fn = { activity: () => loadActivity(false), diary: loadDiary, memory: loadMemory, wishes: loadWishes, library: loadLibrary, notebook: loadNotebook, about: loadAbout }[tab];
+  const fn = { activity: () => loadActivity(false), diary: loadDiary, memory: loadMemory, wishes: loadWishes, projects: loadProjects, art: loadArt, library: loadLibrary, wikipedia: loadWikipedia, soil: loadSoil, notebook: loadNotebook, about: loadAbout }[tab];
   return fn().catch((e) => toast(e.message));
 }
 
 function selectTab(tab) {
   S.tab = tab;
   document.querySelectorAll(".tabs [role=tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
-  ["activity", "diary", "memory", "wishes", "library", "notebook", "about"].forEach((t) => { $("panel-" + t).hidden = t !== tab; });
+  ["activity", "diary", "memory", "wishes", "projects", "art", "library", "wikipedia", "soil", "notebook", "about"].forEach((t) => { $("panel-" + t).hidden = t !== tab; });
   refreshTab(tab);
 }
 document.querySelectorAll(".tabs [role=tab]").forEach((b) => b.addEventListener("click", () => selectTab(b.dataset.tab)));
 
 document.querySelectorAll(".nav button").forEach((b) => b.addEventListener("click", () => {
   $("app").dataset.pane = b.dataset.pane;
+  if (S.state && S.state.feelings) showUnread(S.state.feelings.unread);
   document.querySelectorAll(".nav button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
 }));
 
