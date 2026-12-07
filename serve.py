@@ -2,12 +2,14 @@
 """Start the web page and timed thoughts:   python3 serve.py   (add --mock to try it with no API key)"""
 from __future__ import annotations
 
+import os
 import socket
 import sys
 import threading
 import webbrowser
 from http.server import ThreadingHTTPServer
 
+from plantagent import setup_page
 from plantagent.agent import BirthError, PlantAgent, find_variety, load_plants, shopping_hint
 from plantagent.brains import BrainError, build_router
 from plantagent.config import Config
@@ -26,6 +28,29 @@ def lan_ip() -> str:
         return "127.0.0.1"
 
 
+def run_setup(cfg, problem: str = "") -> int:
+    """No key or password yet (or the brain didn't work): show the first-time setup page instead of the plant's page.
+    It only listens on this computer. Saving restarts PlantBot, and the plant is born on that start."""
+    from plantagent import settings, setup_page
+    setup_page.start_env_file()
+    server = ThreadingHTTPServer(("127.0.0.1", cfg.web_port),
+                                 setup_page.make_setup_handler(problem, lambda: settings.restart(delay=0.5)))
+    server.daemon_threads = True
+    print("PlantBot needs setting up. On this computer, open:  http://localhost:%d" % cfg.web_port)
+    if problem:
+        print(problem)
+    print("Keep this window open while you set it up.", flush=True)
+    if "--open" in sys.argv:
+        threading.Timer(1.0, lambda: webbrowser.open(f"http://localhost:{cfg.web_port}")).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nGoodbye.")
+    finally:
+        server.server_close()
+    return 0
+
+
 def main() -> int:
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -36,12 +61,18 @@ def main() -> int:
     cfg = Config()
     if mock:
         cfg.data_dir = cfg.data_dir.parent / "data_mock"
+        cfg.data_dir.mkdir(parents=True, exist_ok=True)
+        os.environ["PLANT_ENV_FILE"] = str(cfg.data_dir / "settings.env")  # trying it never touches the real .env
+    if not mock and setup_page.needs_setup(cfg):
+        return run_setup(cfg)
     mem = Memory(cfg.data_dir)
     try:
         router = build_router(cfg, mock=mock)
     except BrainError as e:
-        print(f"Can't start: {e}\nCheck your key in the .env file.")
-        return 1
+        if mock:
+            print(f"Can't start: {e}")
+            return 1
+        return run_setup(cfg, f"PlantBot couldn't start its brain: {e}. Check the brain and key below.")
     agent = PlantAgent(router, mem, cfg.max_reply_tokens, cfg.wikipedia, cfg.wikipedia_daily_limit)
     agent.notify = None if mock else make_notifier(cfg.ntfy_topic, cfg.ntfy_server)
     if not mem.has_persona():
@@ -55,8 +86,9 @@ def main() -> int:
                 print("Your plant couldn't decide what to be. Start PlantBot again to give it another try.")
                 return 1
             except (BrainError, ValueError) as e:
-                print(f"Your plant couldn't be born: {e}\nCheck the key in your .env file, then start again.")
-                return 1
+                print(f"Your plant couldn't be born: {e}")
+                return run_setup(cfg, f"Your plant couldn't be born: {e}. Check the key below (and that your "
+                                      "account has credit), then try again.")
             print(f"It chose to be a {persona['variety']} and named itself {persona['name']}.")
             print(f"Why: {persona['why_this_plant']}\n")
             print(shopping_hint(find_variety(persona["variety"], load_plants())))

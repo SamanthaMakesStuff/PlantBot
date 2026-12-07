@@ -40,7 +40,9 @@ h1 { margin: 0; font-family: var(--serif); font-weight: 600; letter-spacing: 0.0
 p { margin: 0; }
 button, textarea, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
-:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--brass); outline-offset: 2px; border-radius: 6px; }
+.skip { position: absolute; left: 12px; top: -60px; z-index: 60; background: var(--ink); color: var(--paper); padding: 10px 14px; border-radius: 10px; text-decoration: none; font-weight: 600; }
+.skip:focus { top: 12px; }
 .sprite { position: absolute; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .soft { color: var(--soft); }
@@ -78,6 +80,7 @@ button.quiet:disabled { opacity: 0.5; cursor: progress; }
 .who h1 { font-size: 1.5rem; line-height: 1.1; }
 .who p { overflow-wrap: anywhere; font-size: 0.875rem; line-height: 1.35; }
 .usage { width: 150px; text-align: right; }
+.header-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .meter { height: 6px; border-radius: 99px; background: var(--leaf-pale); overflow: hidden; margin-bottom: 4px; }
 .meter span { display: block; height: 100%; width: 0; background: var(--leaf); transition: width 0.5s; }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
@@ -114,8 +117,14 @@ button.quiet:disabled { opacity: 0.5; cursor: progress; }
 
 /* the inside: tabs, then four different treatments of different kinds of content */
 .inside { display: flex; flex-direction: column; min-height: 0; background: var(--surface); border-left: 1px solid var(--line); }
-.tabs { display: flex; gap: 2px; padding: 10px 14px 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
-.tabs button { background: none; border: 0; padding: 9px 12px; color: var(--soft); font-weight: 600; border-bottom: 3px solid transparent; white-space: nowrap; }
+/* sections as pills, then the pages inside a section as a lighter row of tabs */
+.groups { display: flex; flex-wrap: wrap; gap: 4px 6px; padding: 12px 14px 10px; border-bottom: 1px solid var(--line); }
+.groups button { flex: none; background: none; border: 1px solid transparent; border-radius: 999px; padding: 7px 13px; color: var(--soft); font-weight: 600; white-space: nowrap; min-height: 38px; }
+.groups button:hover { color: var(--ink); background: var(--paper); }
+.groups button[aria-selected="true"] { color: var(--leaf); background: var(--leaf-pale); border-color: var(--leaf-pale); }
+.tabs { display: flex; gap: 2px; padding: 4px 14px 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tabs button { background: none; border: 0; padding: 9px 12px; color: var(--soft); font-weight: 600; border-bottom: 3px solid transparent; white-space: nowrap; min-height: 40px; }
+.tabs button:hover { color: var(--ink); }
 .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--leaf); }
 .badge { display: inline-block; min-width: 1.4em; padding: 0 6px; border-radius: 99px; background: var(--brass); color: #fff; font-size: 0.75rem; text-align: center; margin-left: 4px; }
 @media (prefers-color-scheme: dark) { .badge { color: #0e1b17; } }
@@ -216,3 +225,41 @@ button.quiet:disabled { opacity: 0.5; cursor: progress; }
 .art-viewer-box > button:first-child { align-self: flex-end; }
 .art-viewer-box .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .lib button + button { margin-left: 6px; }
+
+/* settings */
+.settings { display: grid; gap: 18px; margin-top: 14px; }
+.setting-group { border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px 16px; margin: 0; display: grid; gap: 12px; background: var(--paper); }
+section.setting-group, form.setting-group { margin-top: 18px; }
+.setting-group legend, .setting-group h2 { padding: 0 6px; font-size: 1rem; font-weight: 700; font-family: var(--sans); color: var(--ink); margin: 0; }
+.field { display: grid; gap: 4px; max-width: 28rem; }
+.field label { font-weight: 600; font-size: 0.9375rem; }
+.field input, .field select { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); min-height: 44px; width: 100%; }
+.settings .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.settings-foot { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+.restarting { position: fixed; inset: 0; z-index: 80; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; background: var(--paper); }
+.restarting p { max-width: 32ch; font-size: 1.0625rem; }
+
+/* a little more room to tap on phones and tablets */
+@media (pointer: coarse) {
+  button.quiet, .wish button, .art-bar button, .art-viewer-box button, .lib button { min-height: 44px; padding-left: 16px; padding-right: 16px; }
+  .groups button, .tabs button { min-height: 44px; }
+}
+@media (max-width: 560px) {
+  .top { flex-wrap: wrap; row-gap: 8px; }
+  .header-actions { flex-basis: 100%; justify-content: flex-start; }  /* on a phone the buttons sit under their name */
+}
+.setting-fold { border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
+.setting-fold > summary { cursor: pointer; padding: 12px 16px; font-weight: 700; min-height: 44px; }
+.setting-fold > .setting-group { border: 0; border-top: 1px solid var(--line); border-radius: 0 0 14px 14px; }
+.setting-fold > .setting-group > legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.setting-group > button { justify-self: start; }
+
+/* the first-time setup page */
+.setup { max-width: 40rem; margin: 0 auto; padding: 32px 20px 60px; display: grid; gap: 12px; justify-items: start; }
+.setup .leaf.big { justify-self: center; }
+.setup h1 { justify-self: center; font-size: 1.75rem; }
+.setup > .soft { justify-self: center; text-align: center; }
+.setup form { width: 100%; }
+.choices { display: grid; gap: 8px; }
+.choice { display: flex; gap: 10px; align-items: flex-start; padding: 8px 4px; cursor: pointer; }
+.choice input { width: 20px; height: 20px; margin-top: 2px; flex: none; accent-color: var(--leaf); }

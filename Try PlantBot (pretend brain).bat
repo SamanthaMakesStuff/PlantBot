@@ -11,10 +11,17 @@ if errorlevel 1 (
   pause
   exit /b
 )
+set PLANTBOT_LAUNCHER=1
+set OPEN=--open
 echo Starting PlantBot with a pretend brain. Your browser will open in a moment.
 echo The password is:  plantbot-demo
 echo Keep this window open while you try it. Close it to stop.
 echo.
-python serve.py --mock --open
+:run
+python serve.py --mock %OPEN%
+if %errorlevel%==3 (
+  set OPEN=
+  goto run
+)
 echo.
 pause

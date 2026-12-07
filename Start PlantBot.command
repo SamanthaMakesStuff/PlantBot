@@ -7,15 +7,14 @@ if ! python3 -c "import sys; sys.exit(sys.version_info < (3, 10))" 2>/dev/null; 
   read -r -p "Press Return to close." _
   exit 1
 fi
-if [ ! -f .env ]; then
-  cp .env.example .env
-  open -e .env
-  echo
-  echo "Your settings file has opened in TextEdit. Fill it in as the PlantBot page shows,"
-  echo "save it (File, Save), close TextEdit, then double-click Start PlantBot again."
-  read -r -p "Press Return to close." _
-  exit 0
-fi
+export PLANTBOT_LAUNCHER=1
 echo "Starting PlantBot. Your browser will open in a moment."
 echo "Keep this window open while you use PlantBot. Close it to stop PlantBot."
-python3 serve.py --open
+OPEN=--open
+while true; do
+  python3 serve.py $OPEN
+  code=$?
+  [ "$code" -eq 3 ] || break   # 3 means the page asked for a restart with new settings
+  OPEN=
+done
+read -r -p "PlantBot has stopped. Press Return to close." _
