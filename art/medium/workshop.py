@@ -9,7 +9,8 @@ from PIL import Image, ImageFilter
 
 SIDE = 768
 EXERCISES = ("control", "form", "placement", "texture", "observation", "own", "grades", "ink", "brush",
-             "watercolour", "smudge", "colour", "contour", "gesture", "stippling", "massing")
+             "watercolour", "smudge", "colour", "contour", "gesture", "stippling", "massing",
+             "anatomy", "venation", "shapes", "leaflight", "greens", "leafpaint", "sprig", "varieties")
 
 
 def _img(a: np.ndarray) -> Image.Image:
@@ -140,7 +141,218 @@ def reference(name: str) -> Image.Image | None:
         for i in range(7):
             img[(y > 820) & (y < 940) & (x > 80 + i * 125) & (x < 190 + i * 125)] = _hsv(0.58, 0.7, 0.95 - i * 0.12)
         return _rgb(img)
+    leaf = _leaf_refs(name, x, y)
+    if leaf is not None:
+        return leaf
     return None  # texture, own and the ways of working: no reference
+
+
+# ---------------------------------------------------------------- leaves (references for the leaf workshop)
+# These are teaching references, made by code like the spheres and cups above: plain shapes in grey or colour that
+# show a leaf's structure, its shapes, light on it and its colour. They are never used by the medium itself.
+
+def _seg(img, x, y, x0, y0, x1, y1, width, value):
+    """A straight line of the given width (canvas units) from (x0, y0) to (x1, y1), painted with value."""
+    pad = width + 2
+    sel = (x > min(x0, x1) - pad) & (x < max(x0, x1) + pad) & (y > min(y0, y1) - pad) & (y < max(y0, y1) + pad)
+    if not sel.any():
+        return
+    dx, dy = x1 - x0, y1 - y0
+    t = np.clip(((x - x0) * dx + (y - y0) * dy) / max(dx * dx + dy * dy, 1e-6), 0, 1)
+    d = np.hypot(x - (x0 + t * dx), y - (y0 + t * dy))
+    img[sel & (d < width / 2)] = value
+
+
+def _curve(img, x, y, pts, width, value, taper=False):
+    """A polyline; with taper, the line thins towards its end (like a vein)."""
+    for i in range(len(pts) - 1):
+        w = width * (1 - 0.7 * i / max(1, len(pts) - 1)) if taper else width
+        _seg(img, x, y, *pts[i], *pts[i + 1], max(w, 1.2), value)
+
+
+def _local(x, y, bx, by, ang):
+    """Leaf coordinates: u along the midrib from the base, v across it (canvas units)."""
+    c, s = np.cos(ang), np.sin(ang)
+    return (x - bx) * c + (y - by) * s, -(x - bx) * s + (y - by) * c
+
+
+def _to_canvas(bx, by, ang, u, v):
+    c, s = np.cos(ang), np.sin(ang)
+    return bx + u * c - v * s, by + u * s + v * c
+
+
+def _profile(kind, t):
+    """Half-width of a leaf blade along its length (t from 0 at the base to 1 at the tip), as a share of the width."""
+    if kind != "cordate":
+        t = np.clip(t, 0, 1)
+    if kind == "ovate":  # widest below the middle
+        return np.sin(np.pi * t ** 0.8) ** 0.85
+    if kind == "elliptic":
+        return np.sin(np.pi * t) ** 0.9
+    if kind == "lanceolate":  # long and narrow, widest a third of the way up
+        return np.clip(2.2 * t ** 0.5 * (1 - t) ** 1.3, 0, None) * 0.55
+    if kind == "linear":
+        return np.clip(np.minimum(t * 12, 1) * (1 - t ** 6), 0, None) * 0.18
+    if kind == "cordate":  # heart: two rounded lobes reaching back past the stalk, a point at the tip
+        s = np.clip((t + 0.16) / 1.16, 0, 1)
+        return np.clip(3.1 * np.sqrt(s) * (1 - s) ** 1.5, 0, None)
+    return np.sin(np.pi * t)
+
+
+def _blade(x, y, bx, by, length, width, ang, kind="ovate", teeth=0):
+    """A mask of a leaf blade from its base point, and (u, v) leaf coordinates."""
+    u, v = _local(x, y, bx, by, ang)
+    t = u / length
+    half = _profile(kind, t) * width / 2
+    if teeth:  # a toothed (serrate) edge: small saw teeth pointing towards the tip
+        half = half * (1 - 0.07 * ((t * teeth) % 1.0))
+    inside = (t >= (-0.16 if kind == "cordate" else 0)) & (t <= 1) & (np.abs(v) <= half)
+    if kind == "cordate":  # the notch between the two lobes, where the stalk joins
+        inside &= ~((t < 0.03) & (np.abs(v) < width * 0.45 * (0.03 - t)))
+    return inside, u, v
+
+
+def _pinnate_veins(img, x, y, bx, by, length, width, ang, kind, value, pairs=6, mid=5.0, side=2.4):
+    """A midrib with side veins in alternate pairs, curving gently towards the tip and stopping short of the edge."""
+    _curve(img, x, y, [_to_canvas(bx, by, ang, length * k / 10, 0) for k in range(11)], mid, value, taper=True)
+    for i in range(pairs):
+        t0 = 0.12 + 0.72 * i / max(1, pairs - 1)
+        for sgn in (-1, 1):
+            t0s = t0 + (0.04 if sgn > 0 else 0)
+            reach = float(_profile(kind, np.array(t0s + 0.12))) * width / 2 * 0.85
+            pts = [_to_canvas(bx, by, ang, length * (t0s + 0.14 * k / 4) , sgn * reach * (k / 4) ** 0.8) for k in range(5)]
+            _curve(img, x, y, pts, side, value, taper=True)
+
+
+def _leaf_shaded(x, y, bx, by, length, width, ang, kind="ovate", light_side=-1):
+    """A leaf folded slightly along its midrib, lit from one side: (mask, tone) with tone from 0 (dark) to 1."""
+    inside, u, v = _blade(x, y, bx, by, length, width, ang, kind)
+    t = np.clip(u / length, 0, 1)
+    half = np.maximum(_profile(kind, t) * width / 2, 1e-3)
+    across = v / half  # -1 .. 1 across the blade
+    lit = np.where(np.sign(across) == light_side, 0.82 - 0.22 * np.abs(across), 0.48 - 0.16 * (1 - np.abs(across)))
+    lit = lit - 0.08 * t  # a little darker towards the tip, where the leaf turns away
+    return inside, np.clip(lit, 0, 1)
+
+
+def _leaf_refs(name, x, y):
+    if name == "anatomy":  # parts of a leaf: blade, edge, tip, base, midrib, side veins, veinlets, stalk, stem, node
+        img = np.ones((SIDE, SIDE), np.float32) * 0.97
+        _seg(img, x, y, 150, 940, 330, 60, 10, 0.35)  # the stem it grows from
+        _seg(img, x, y, 262, 395, 300, 300, 6, 0.3)  # a node with a small bud
+        img[((x - 258) ** 2 + (y - 400) ** 2) < 14 ** 2] = 0.35
+        bx, by, ang = 266, 520, -0.5  # the stalk (petiole) runs out from the stem to the base of the blade
+        _seg(img, x, y, bx, by, 360, 470, 7, 0.3)
+        inside, u, v = _blade(x, y, 360, 470, 560, 330, -0.42, "ovate")
+        img[inside] = 0.86
+        inner = _blade(x, y, 368, 467, 548, 312, -0.42, "ovate")[0]
+        img[inside & ~inner] = 0.25  # the edge (margin)
+        _pinnate_veins(img, x, y, 360, 470, 560, 330, -0.42, "ovate", 0.4, pairs=6)
+        rng = np.random.default_rng(7)  # a few veinlets between the side veins
+        for _ in range(60):
+            t, side = rng.uniform(0.15, 0.85), rng.choice([-1, 1])
+            reach = float(_profile("ovate", np.array(t))) * 330 / 2
+            a = _to_canvas(360, 470, -0.42, 560 * t, side * reach * rng.uniform(0.2, 0.6))
+            b = _to_canvas(360, 470, -0.42, 560 * (t + 0.04), side * reach * rng.uniform(0.3, 0.75))
+            _seg(img, x, y, *a, *b, 1.2, 0.7)
+        return _img(img)
+    if name == "venation":  # four patterns: pinnate, palmate, parallel, and peltate (like a Chinese money plant)
+        img = np.ones((SIDE, SIDE), np.float32) * 0.97
+        inside, _, _ = _blade(x, y, 110, 440, 340, 210, -1.2, "elliptic")  # pinnate, top left
+        img[inside] = 0.8
+        _pinnate_veins(img, x, y, 110, 440, 340, 210, -1.2, "elliptic", 0.3, pairs=7)
+        cx, cy = 750, 270  # palmate, top right: lobes, with the main veins spreading from the base
+        cy += 40
+        r = np.hypot(x - cx, y - cy)
+        th = np.arctan2(y - cy, x - cx)
+        lobes = 175 * (0.6 + 0.4 * (0.5 + 0.5 * np.cos(5 * (th + np.pi / 2))))
+        lobes = np.where(np.abs(th - np.pi / 2) < 0.45, 175 * 0.3, lobes)  # a gap at the base, by the stalk
+        img[r < lobes] = 0.8
+        for k in range(-2, 3):
+            a = -np.pi / 2 + k * 2 * np.pi / 5
+            _curve(img, x, y, [(cx, cy), (cx + 160 * np.cos(a), cy + 160 * np.sin(a))], 4, 0.3, True)
+        _seg(img, x, y, cx, cy, cx, cy + 110, 5, 0.3)
+        inside, u, v = _blade(x, y, 250, 940, 430, 110, -1.35, "lanceolate")  # parallel, bottom left
+        inside |= _blade(x, y, 250, 940, 430, 110, -1.35, "linear")[0]
+        img[inside] = 0.8
+        for off in (-22, -12, -4, 4, 12, 22):
+            pts = [_to_canvas(250, 940, -1.35, 430 * k / 8, off * float(_profile("lanceolate", np.array(k / 8))) / 0.55)
+                   for k in range(9)]
+            _curve(img, x, y, pts, 2.2 if off not in (-4, 4) else 3.2, 0.32)
+        cx, cy, rad = 720, 730, 175  # peltate, bottom right: the stalk joins under the blade, inside the edge
+        img[np.hypot(x - cx, y - cy) < rad] = 0.8
+        px, py = cx - 25, cy + 30  # the stalk point, a little off centre
+        for k in range(9):
+            a = k * 2 * np.pi / 9 + 0.2
+            end = (cx + rad * 0.88 * np.cos(a), cy + rad * 0.88 * np.sin(a))
+            mid = ((px + end[0]) / 2 + 12 * np.sin(a), (py + end[1]) / 2 - 12 * np.cos(a))
+            _curve(img, x, y, [(px, py), mid, end], 3.4, 0.3, True)
+        img[np.hypot(x - px, y - py) < 9] = 0.3
+        return _img(img)
+    if name == "shapes":  # silhouettes: ovate, lanceolate, heart, round, lobed and a toothed edge
+        img = np.ones((SIDE, SIDE), np.float32) * 0.97
+        cells = [("ovate", 170, 440, 300, 190), ("lanceolate", 500, 440, 380, 150), ("cordate", 830, 440, 290, 250)]
+        for kind, bx, by, length, width in cells:
+            img[_blade(x, y, bx, by, length, width, -np.pi / 2, kind)[0]] = 0.3
+        img[np.hypot(x - 170, y - 740) < 125] = 0.3  # round (orbicular)
+        cx, cy = 500, 760  # lobed
+        r, th = np.hypot(x - cx, y - cy), np.arctan2(y - cy, x - cx)
+        img[r < 150 * (0.5 + 0.5 * np.abs(np.cos(2.5 * th)))] = 0.3
+        img[_blade(x, y, 830, 900, 310, 190, -np.pi / 2, "elliptic", teeth=14)[0]] = 0.3  # toothed (serrate)
+        return _img(img)
+    if name == "leaflight":  # one leaf lit from the top left: a lit half, a shade half, a cast shadow, a turned tip
+        img = np.ones((SIDE, SIDE), np.float32) * 0.9
+        shadow, _, _ = _blade(x - 34, y - 30, 230, 800, 620, 360, -0.78, "ovate")
+        img[shadow] = 0.62
+        inside, tone = _leaf_shaded(x, y, 230, 800, 620, 360, -0.78, "ovate", light_side=-1)
+        img[inside] = tone[inside]
+        _curve(img, x, y, [_to_canvas(230, 800, -0.78, 620 * k / 10, 0) for k in range(11)], 4, 0.3, True)
+        _seg(img, x, y, 140, 900, 230, 800, 8, 0.32)
+        return _img(img)
+    if name == "sprig":  # a stem with leaves in turn up its length, at different angles, some seen edge-on
+        img = np.ones((SIDE, SIDE), np.float32) * 0.96
+        stem = [(480 + 40 * np.sin(k / 3), 960 - k * 85) for k in range(11)]
+        _curve(img, x, y, stem, 8, 0.3)
+        for i, (k, side, length, width, tilt) in enumerate(((2, -1, 250, 150, 0.5), (3, 1, 260, 150, 0.4),
+                                                             (5, -1, 230, 120, 0.7), (6, 1, 220, 50, 0.6),
+                                                             (8, -1, 180, 100, 0.8), (9, 1, 150, 70, 0.9))):
+            bx, by = stem[k]
+            ang = (-np.pi / 2 + side * (np.pi / 2 - tilt))
+            inside, tone = _leaf_shaded(x, y, bx, by, length, width, ang, "ovate", light_side=-1)
+            img[inside] = (0.25 + 0.6 * tone)[inside]
+            _curve(img, x, y, [(bx, by), _to_canvas(bx, by, ang, length * 0.95, 0)], 2.5, 0.28, True)
+        img[np.hypot(x - stem[-1][0], y - stem[-1][1]) < 16] = 0.4  # the bud at the top
+        return _img(img)
+    if name in ("greens", "leafpaint"):
+        img = np.ones((SIDE, SIDE, 3), np.float32) * 0.97
+        if name == "greens":  # one leaf: yellow-green in the light, blue-green in shade, paler veins; two swatch rows
+            inside, tone = _leaf_shaded(x, y, 140, 560, 520, 300, -0.55, "ovate", light_side=-1)
+            lit = np.array([0.62, 0.78, 0.30]) # warm yellow-green
+            shade = np.array([0.12, 0.33, 0.30])  # cool blue-green
+            mix = np.clip((tone - 0.3) / 0.55, 0, 1)[..., None]
+            img[inside] = (shade * (1 - mix) + lit * mix)[inside]
+            veins = np.zeros((SIDE, SIDE), np.float32)
+            _pinnate_veins(veins, x, y, 140, 560, 520, 300, -0.55, "ovate", 1.0, pairs=6, mid=4, side=2)
+            img[(veins > 0) & inside] = img[(veins > 0) & inside] * 0.6 + np.array([0.85, 0.9, 0.6]) * 0.4
+            for i in range(7):  # greens, from yellow-green to blue-green and light to dark
+                img[(y > 700) & (y < 790) & (x > 70 + i * 125) & (x < 175 + i * 125)] = _hsv(0.20 + i * 0.045, 0.65, 0.85 - i * 0.08)
+            autumn = ((0.35, 0.55, 0.2), (0.8, 0.75, 0.2), (0.9, 0.55, 0.15), (0.75, 0.2, 0.12), (0.45, 0.3, 0.18))
+            for i, col in enumerate(autumn):  # the same leaf through autumn: green, yellow, orange, red, brown
+                img[(y > 840) & (y < 930) & (x > 70 + i * 175) & (x < 220 + i * 175)] = col
+            return _rgb(img)
+        # leafpaint: watercolour layers, a pale wash, a stronger glaze on the shade side, veins left pale, and a
+        # second, warmer leaf overlapping so the overlap shows both
+        wash1, tone = _leaf_shaded(x, y, 160, 820, 600, 340, -0.85, "ovate", light_side=-1)
+        img[wash1] *= np.array([0.70, 0.88, 0.55])
+        glaze = wash1 & (tone < 0.6)
+        img[glaze] *= np.array([0.62, 0.78, 0.72])
+        veins = np.zeros((SIDE, SIDE), np.float32)
+        _pinnate_veins(veins, x, y, 160, 820, 600, 340, -0.85, "ovate", 1.0, pairs=6, mid=6, side=3)
+        img[(veins > 0) & wash1] = np.array([0.82, 0.9, 0.7])
+        second, _, _ = _blade(x, y, 520, 900, 420, 250, -1.9, "cordate")
+        img[second] *= np.array([0.95, 0.82, 0.45])
+        return _rgb(img)
+    return None  # varieties: no reference; they compare their own two tries
 
 
 def _darkness(im: Image.Image) -> np.ndarray:

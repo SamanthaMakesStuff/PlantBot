@@ -5,7 +5,7 @@ import sys
 import tempfile
 import time
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -140,7 +140,11 @@ class NoticeTests(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
         self.logged = []
-        self.t = time.time()
+        # Midday, so a few minutes later is never the next day ("once a day" tests failed near midnight).
+        noon = datetime.now().replace(hour=12, minute=0, second=0, microsecond=0)
+        if noon > datetime.now():
+            noon -= timedelta(days=1)
+        self.t = noon.timestamp()
 
     def log(self, kind, text):
         self.logged.append((kind, text))

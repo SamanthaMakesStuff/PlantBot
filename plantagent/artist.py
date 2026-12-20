@@ -54,11 +54,83 @@ EXERCISES = {
                 "loose strokes, in very few rounds. Speed matters more than accuracy."),
     "stippling": ("Stippling", "Make light and shade using only dots (very short strokes), of any subject you like."),
     "massing": ("Light and dark shapes", "Draw a subject as big shapes of tone, with no outlines at all."),
+    # leaves: stalk joins, veins and how light falls across a leaf
+    "anatomy": ("Parts of a leaf", "Draw a leaf on its stem, with each part clearly there: the stem and the node "
+                "where the leaf grows from it, the stalk (petiole), the blade with its edge, base and tip, the midrib, "
+                "the side veins and a few of the small veins between them."),
+    "venation": ("Vein patterns", "Four leaves, one for each way veins are arranged: pinnate (side veins from a "
+                 "midrib, like a feather), palmate (main veins spreading from where the stalk joins, into lobes), "
+                 "parallel (long veins running side by side, like a grass or lily) and peltate (a round leaf with the "
+                 "stalk joined underneath, inside the edge, and the veins spreading out from that point)."),
+    "shapes": ("Leaf shapes", "Six leaf shapes as solid silhouettes, no veins: oval with the widest part nearer the "
+               "base (ovate), long and narrow (lanceolate), heart-shaped (cordate), round (orbicular), lobed, and one "
+               "with a toothed edge (serrate)."),
+    "leaflight": ("Light on a leaf", "One leaf lit from the top left, folded a little along its midrib, so one half "
+                  "faces the light and the other turns away into shade, with its shadow cast on the surface below."),
+    "greens": ("Leaf colour", "A leaf in greens, warmer yellow-green where the light falls and cooler blue-green in "
+               "the shade, with veins paler than the blade; then a row of greens from yellow-green to blue-green and "
+               "light to dark, and a row of the same leaf's autumn colours: green, yellow, orange, red and brown."),
+    "leafpaint": ("Painting a leaf", "Paint a leaf in layers: a pale wash over the whole blade, a stronger glaze over "
+                  "the side in shade, the veins left pale, and a second leaf in a warmer colour overlapping it, so the "
+                  "overlap shows both."),
+    "sprig": ("A sprig", "A stem with leaves in turn up its length, at different angles: some facing you, some turned "
+              "so they look narrow, one seen almost edge-on, and a bud at the top."),
+    "varieties": ("Leaves you know", "Draw leaves from four different plants you know, side by side, with whatever "
+                  "tools suit each one: for example a Chinese money plant leaf, a Monstera leaf with its "
+                  "splits, a fern frond and a ginkgo fan. There's no reference; show what makes each one itself."),
+}
+# A few facts and ways of working for each leaf exercise, given with the exercise as information they can use as
+# they like. Structure and process only: how a leaf is built, and how artists commonly go about drawing one.
+LESSONS = {
+    "anatomy": ("A leaf grows from a node on the stem; a bud often sits in the angle above it. The stalk (petiole) "
+                "joins the blade at its base and carries on through it as the midrib, which is thickest at the base "
+                "and thins to the tip. Side veins leave the midrib in pairs or alternately, angled towards the tip, "
+                "and usually fade before they reach the edge; finer veins net between them. One common way to draw "
+                "it: a light line for the midrib first, then the outline around it, then the stalk joining the stem, "
+                "then side veins, firmer near the midrib and lighter towards the edge."),
+    "venation": ("Pinnate veins come off a single midrib (beech, oak). Palmate veins spread from one point where the "
+                 "stalk joins, often one into each lobe (maple, ivy). Parallel veins run the length of a long leaf "
+                 "and meet at the tip (grasses, lilies). A peltate leaf has its stalk joined to the underside, inside "
+                 "the edge rather than at it, and its main veins spread out from that point in every direction; a "
+                 "Chinese money plant's leaf is peltate, with the stalk point a little off centre. Drawing the veins "
+                 "from where they start outwards, each in one stroke, keeps them joined to the leaf."),
+    "shapes": ("Leaf shapes are named by outline: ovate is egg-shaped, widest nearer the stalk; elliptic is widest "
+               "in the middle; lanceolate is long and narrow; cordate is heart-shaped, with two lobes either side of "
+               "the stalk; orbicular is round. The edge (margin) can be smooth (entire), toothed (serrate), wavy or "
+               "lobed. Looking at a shape as a solid silhouette first, before any veins, shows its proportions: how "
+               "long against how wide, and where the widest part sits."),
+    "leaflight": ("A leaf is rarely flat: it often folds a little along the midrib, so the two halves catch the light "
+                  "differently, one lighter and one darker, with the change along the midrib. The edges curl, and a "
+                  "turned edge shows the paler underside. A cast shadow sits on the side away from the light, a "
+                  "little apart from the leaf where it lifts off the surface. A common order: light shapes first, "
+                  "then the shade half in one even layer, then the darkest accents near the midrib and under the "
+                  "edges, keeping the lit half mostly paper."),
+    "greens": ("Leaves are rarely one green. Where light falls on them, or shines through them, they look warmer and "
+               "yellower; in shade they look cooler and bluer, and darker. Veins are often paler than the blade. "
+               "Mixing a green from a yellow and a blue gives a range of greens; adding a little red or brown dulls "
+               "a green that's too bright. In autumn, green fades first, showing the yellows and oranges underneath, "
+               "and some leaves turn red before they go brown."),
+    "leafpaint": ("Watercolour works light to dark: a pale wash over the whole leaf first, let it settle, then a "
+                  "stronger glaze only where it's in shade. Light veins are usually left as unpainted lines rather "
+                  "than painted on top, so it helps to plan where they go before the first wash. Each glaze shows "
+                  "the layers below it, so where two colours overlap you see a mix of both. Lower wetness keeps "
+                  "edges crisper; more wetness softens them."),
+    "sprig": ("Leaves come off a stem in a pattern: alternate (one at each node, taking turns), opposite (in pairs), "
+              "or whorled. Leaves turned away from you look narrower (foreshortening), and one seen edge-on can look "
+              "like a single line. The stem is thicker at the bottom and thinner towards the top, often with a "
+              "slight bend at each node. A common way in: the stem's line first, marks for each node, then each "
+              "leaf's midrib angle, then the shapes around them."),
+    "varieties": ("Each plant's leaf has a few things that make it itself: how the stalk joins (at the edge, or "
+                  "underneath like a Chinese money plant), the overall shape, the vein pattern, and features such "
+                  "as a Monstera's splits and holes, a fern frond divided into many small leaflets along one stalk, "
+                  "or a ginkgo's fan with veins that fork again and again. Finding those first, and drawing them "
+                  "clearly, matters more than detail."),
 }
 WORKSHOP_SETS = {
     "basics": ("The basics", ["control", "form", "placement", "texture", "observation", "own"]),
     "tools": ("The tools", ["grades", "ink", "brush", "watercolour", "smudge", "colour"]),
     "ways": ("Ways of working", ["contour", "gesture", "stippling", "massing"]),
+    "leaves": ("Leaves", ["anatomy", "venation", "shapes", "leaflight", "greens", "leafpaint", "sprig", "varieties"]),
 }
 SINGLE_ATTEMPT = ("own",)
 STARTING_CONSTRAINTS = ["one tool only", "no outlines", "no more than ten strokes", "only the side of the charcoal",
@@ -210,18 +282,37 @@ class Studio:
         st.setdefault("summarised", [])
         return st
 
-    def image_path(self, art_id: str, thumb: bool = False) -> Path | None:
+    def image_path(self, art_id: str, thumb: bool = False, after: bool = False) -> Path | None:
         if not re.match(r"^[a-z0-9-]{1,80}$", art_id or "") or not self.get(art_id):
             return None
-        p = self.book / art_id / ("thumb.png" if thumb else "final.png")
+        p = self.book / art_id / ("after.png" if after else "thumb.png" if thumb else "final.png")
         return p if p.exists() else None
+
+    def _after_thumb(self, after: dict, folder: Path) -> dict:
+        """Keeps a small copy (320 pixels) of the artwork they're drawing after, so their human can see what inspired
+        it. The full picture is fetched again from the museum, made small, and not kept."""
+        from . import sources
+        after = dict(after, thumb=False)
+        tmp = folder / "after-full.img"
+        try:
+            item = {"id": after["id"], "image": after["image"]}
+            _, data = sources.art_picture(item)
+            tmp.write_bytes(data)
+            art.medium("thumb", tmp, folder / "after.png", timeout=60)
+            after["thumb"] = (folder / "after.png").exists()
+        except (sources.SourceError, art.ArtError, OSError, KeyError) as e:
+            self.agent.mem.log("error", f"Couldn't keep a small copy of the artwork they're drawing after: {e}")
+        finally:
+            tmp.unlink(missing_ok=True)
+        return after
 
     # ------------------------------------------------------------ asking for a drawing
     def _room_today(self, by: str) -> bool:
         """They can start DRAWINGS_PER_DAY things a day (a drawing, a study or a practice). Their human isn't limited."""
         return by != "plant" or self.agent.feelings.use_today("draw-request", _setting("DRAWINGS_PER_DAY", 1))
 
-    def request(self, subject: str, by: str = "plant", try_: str = "", continue_from: str = "") -> str:
+    def request(self, subject: str, by: str = "plant", try_: str = "", continue_from: str = "",
+                after: dict | None = None) -> str:
         """They (or their human) ask to draw. Returns "queued", "full" or a reason it can't."""
         subject = _clean(subject, 160) or "anything you like"
         if continue_from:
@@ -238,6 +329,9 @@ class Studio:
             job["try"] = _clean(try_, 160)
         if continue_from:
             job["continue_from"] = continue_from
+        if after:  # an artwork they looked at, to draw after: only something they saw, never a style imposed
+            job["after"] = {k: str(after.get(k, ""))[:300] for k in ("id", "title", "artist", "date", "medium",
+                                                                    "collection", "image")}
         self._save(self.queue_path, self.queue() + [job])
         return "queued"
 
@@ -338,7 +432,7 @@ class Studio:
                "notes": [], "look": {}, "mode": "blind" if self.blind() else "sight",
                "feelings": {k: round(float(feel.get(k, 0))) for k in ("mood", "energy", "curiosity")},
                "reference": False, "try": job.get("try", ""), "series": job.get("series"),
-               "continue_from": job.get("continue_from"), "generation": 1}
+               "continue_from": job.get("continue_from"), "generation": 1, "after": None}
         if job.get("continue_from"):  # carrying on with a finished drawing: its paper and strokes come back
             old = self.get(job["continue_from"])
             try:
@@ -348,6 +442,8 @@ class Studio:
                 cur["generation"] = (old or {}).get("generation", 1) + 1
             except (OSError, ValueError, drawspec.SpecError):
                 cur["continue_from"] = None
+        if job.get("after"):
+            cur["after"] = self._after_thumb(job["after"], folder)
         if kind == "workshop":
             out = art.medium("reference", job["exercise"], folder / "reference.png", timeout=60).strip()
             cur["reference"] = out == '"ok"'
@@ -383,6 +479,12 @@ class Studio:
                              + (f" Afterwards you wrote: {old['reflection'][:400]}" if old.get("reflection") else ""))
             if cur.get("try"):
                 lines.append(f"You chose to try this: {cur['try']}.")
+            if cur.get("after"):
+                a = cur["after"]
+                lines.append(f"You chose to draw this after an artwork you looked at: \"{a['title']}\", {a['artist']}"
+                             + (f", {a['date']}" if a.get("date") else "") + f" ({a['collection']})."
+                             + (" A small copy is shown below." if a.get("thumb") else "")
+                             + " It's only something you looked at: use as much or as little of it as you like.")
             sr = cur.get("series")
             if sr:
                 earlier = [i for i in self.items() if (i.get("series") or {}).get("id") == sr["id"]]
@@ -397,6 +499,8 @@ class Studio:
         else:
             name, what = EXERCISES[cur["exercise"]]
             lines.append(f"This is a workshop exercise, for learning how the materials behave: {name}. {what}")
+            if cur["exercise"] in LESSONS:
+                lines.append("Some notes for this exercise, to use as you like: " + LESSONS[cur["exercise"]])
             if cur["reference"]:
                 lines.append("The reference picture is shown below, on a square canvas of 1000 x 1000. " + LOOK_NOTE)
             if cur["attempt"] == 2 and cur["feedback"]:
@@ -435,6 +539,8 @@ class Studio:
             content = [{"type": "text", "text": text}]
             if cur["reference"] and cur["mode"] == "sight":
                 content.append(_png_part(folder / "reference.png"))
+            if (cur.get("after") or {}).get("thumb") and cur["mode"] == "sight" and (folder / "after.png").exists():
+                content.append(_png_part(folder / "after.png"))
             remembered = text
         else:
             sm = self._render(cur)
@@ -454,7 +560,7 @@ class Studio:
                 content.append(_png_part(folder / "look.png"))
             remembered = "\n".join([head] + notes)
         messages = [dict(m) for m in cur["history"]] + [{"role": "user", "content": content}]
-        result = agent.router.complete(agent._lean_system(GUIDE), messages, 6000, use_fallback=False)
+        result = agent.router.complete(agent._lean_system(GUIDE), messages, 6000, use_fallback=False, purpose="art")
         if result.fallback:  # never expected (the backup brain isn't used for drawing), but recorded if it happens
             cur.setdefault("fallbacks", []).append(k)
         words, obj, problem = parse_reply(result.text)
@@ -541,7 +647,7 @@ class Studio:
     def _ask(self, prompt: str, images: list, max_tokens: int = 900) -> str:
         content = [{"type": "text", "text": prompt}] + ([_png_part(p) for p in images] if not self.blind() else [])
         result = self.agent.router.complete(self.agent._lean_system(GUIDE), [{"role": "user", "content": content}],
-                                            max_tokens, use_fallback=False)
+                                            max_tokens, use_fallback=False, purpose="art")
         return result.text or ""
 
     @staticmethod
@@ -562,7 +668,7 @@ class Studio:
                 "reflection": "", "rating": None, "human_rating": None, "human_note": "", "feedback": [],
                 "judgement": "", "tags": [cur["exercise"]] if cur["exercise"] else [],
                 "series": cur.get("series"), "try": cur.get("try", ""), "continue_from": cur.get("continue_from"),
-                "generation": cur.get("generation", 1)}
+                "generation": cur.get("generation", 1), "after": cur.get("after")}
         sr = cur.get("series")
         if sr:
             meta["tags"].append(sr["kind"] + (f": {sr['vary']}" if sr.get("vary") else ""))
@@ -570,6 +676,8 @@ class Studio:
             meta["tags"].append("tried: " + cur["try"])
         if cur.get("continue_from"):
             meta["tags"].append("continued")
+        if cur.get("after"):
+            meta["tags"].append("after an artwork")
         blind_words = f" (You can't see it; what's on the canvas: {sm['words']})" if self.blind() else ""
         if cur["kind"] == "drawing" or cur["exercise"] in SINGLE_ATTEMPT:
             said = self._ask(

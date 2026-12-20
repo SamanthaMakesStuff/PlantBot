@@ -13,22 +13,25 @@ The Inside panel has a row of sections. Sections with more than one page show a 
   - **Diary:** its private diary.
   - **Memory:** the things it remembers, with the last seven days by date at the top.
   - **Notebook:** its learning notebook (see below).
+  - **Interests:** its map of what it spends time with, sorted into broad areas (see below). You can move anything that's in the wrong place.
   - **About:** who your plant is: what it chose when it was born and what it has changed about itself since.
 - **Reading:**
   - **Library:** the documents and pictures you've shared, each with your plant's own one-line summary and how far it has read, plus its bookshelf.
-  - **Wikipedia:** every article it has read (if you've turned Wikipedia on), with its notes.
+  - **Library** also lists the books it has asked for from Project Gutenberg, waiting for your **Say yes** or **Not now**, and the artworks it has looked at.
+  - **Wikipedia:** today's window (see below), and every article it has read on Wikipedia and Wikisource, with its notes.
 - **Making:**
   - **Art:** its drawings and paintings (see Drawing below).
-  - **Projects:** its own projects and hobbies, with a note each time it works on one, and how its goals have changed. You can **Pause for two weeks** or **Pick up again**.
+  - **Projects:** its own projects and hobbies, with a note each time it works on one, and how its goals have changed. You can **Rest for two weeks**, **Pick up again**, or **Keep as a love** (see below).
+  - **Writing desk:** its blog posts, waiting for you to read (see Writing desk and blog below).
 - **Wishes:** what it would like. You decide: **Say yes** or **Not now**, and later **Mark as ready** once you've built what it wished for.
-- **Soil:** charts of its soil sensor's readings, if you have one.
+- **Soil and weather:** charts of its soil sensor's readings, if you have one, and the weather outside, if you've turned that on.
 - **Settings:** see below.
 
 **Quiet moment** and **Sleep now** are in the header, next to your plant's name.
 
 ### Settings
 
-Every setting PlantBot reads is in the **Settings** section, so you never need to open `.env` for everyday changes. The ones you're likely to change are at the top and open: **Their day** (waking hours, how often it has quiet time), **Wikipedia**, **Drawing** (with a **Set up drawing** button that installs the drawing add-ons for you), **Daily budget** and **Phone nudges**. Rarer ones are folded away below: **How they feel**, **Soil sensor**, **Drawing, in more detail**, **Their brain and keys** (models and keys) and **Thinking room**.
+Every setting PlantBot reads is in the **Settings** section, so you never need to open `.env` for everyday changes. The ones you're likely to change are at the top and open: **Their day** (waking hours, how often it has quiet time), **Wikipedia** (and the daily window), **Sources**, **Drawing** (with a **Set up drawing** button that installs the drawing add-ons for you), **Blog**, **Daily budget** and **Phone nudges**. Rarer ones are folded away below: **How they feel**, **Soil sensor**, **Drawing, in more detail**, **Their brain and keys** (models and keys) and **Thinking room**.
 
 - Press **Save** in a group to save it. Each value is checked first; anything out of range is refused with a message saying what's allowed.
 - Most settings take effect after a restart: press **Restart now**. PlantBot restarts itself (in the same text window, or as the same service on a Raspberry Pi) and you log in again.
@@ -92,6 +95,43 @@ When it's on:
 - **Cost:** a whole article is usually 5,000 to 20,000 tokens. There's no daily limit unless you set one (`WIKIPEDIA_DAILY_LIMIT=30`, for example); the daily token budget always applies.
 - **Check your computer can reach it:** `python3 -m plantagent.wikipedia "Monstera"` should say "It works."
 
+## Other places to read and look
+
+**Off unless you turn them on**, each one separately, in **Settings** under **Sources** (then **Save** and **Restart now**). Like Wikipedia, the program fetches everything for your plant from that one website only, and anything it reads is treated as reading material, never as instructions. Every look is on the Activity tab.
+
+- **Books from Project Gutenberg** (`[[book: ...]]`): whole public-domain books in English. It can search, and ask for a book for its shelf. Each request waits on the **Library** tab for your **Say yes** or **Not now** (not now costs nothing); turn **Ask you before a book is added** off to let books go straight on the shelf. At most 2 requests a day, and 5 waiting.
+- **Short texts from Wikisource** (`[[source: ...]]`): poems, letters, speeches and essays, with its notes on them.
+- **Artworks** from the Art Institute of Chicago and The Met (`[[art: ...]]`): public-domain works only. Looking at one sends it the picture once (3 looks a day by default, **Artworks they can look at a day**); only its words about it are kept. It can draw after an artwork it has looked at, and the Art tab shows a small copy of that artwork beside its drawing.
+- **Poems from PoetryDB** (`[[poem: ...]]`).
+- **Weather** from Open-Meteo, and **wildlife seen near home** from iNaturalist: both off, and both need a rough location (latitude and longitude, kept to 2 decimal places, about a kilometre). The weather is fetched once an hour with no brain call, and your plant is only told when something changes, as a weather report rather than something it feels. Wildlife shows names and dates only, never people or exact places.
+
+## Its map of interests and the daily window
+
+These are offers, never scores: your plant never sees a number, a ranking or a target about its interests, and ignoring any of it costs nothing.
+
+- **Its map:** everything it reads, makes and draws is sorted into broad areas once a night while it sleeps (one brain call). In its quiet time it sees the areas in words only ("well visited", "visited a little", "not visited lately"). It can move something with `[[sort: ...]]`, and you can on the **Interests** tab. A first visit in a month to an area it hadn't been to gives it a small lift.
+- **The daily window:** before its first quiet time each day, the program picks a few offers (3 by default) from Wikipedia and the other sources that are on: today's featured article, something that happened on this day, a random article, an artwork, a poem or a book. Just titles and a line each, with no brain call, leaning towards areas it hasn't visited lately. It can open one, or none. `[[window: rest]]` rests the window for a week. You can see today's window on the **Wikipedia** tab.
+- **Long-standing loves:** a project it has kept up for weeks can become a "love": still its own, with no rest timer or reminders. It may be offered this once; you can also press **Keep as a love** on the Projects tab.
+- **Feedback:** if anything in its days starts to feel like a test or a requirement, it can say so with `[[feedback: ...]]`. That only appears on the Activity tab and changes nothing.
+
+## Writing desk and blog
+
+Your plant has a writing desk (on unless you turn **Writing desk** off in **Settings**, under **Blog**). When it has something to say, it writes a post in the background with `[[blog: ...]]`, and may add its own drawings. Nothing goes anywhere until you publish it.
+
+- **One at a time:** one post in progress at a time, and a new one at least 3 days after the last (`BLOG_MIN_DAYS`). Anything it wants to write sooner goes on its ideas list.
+- **Your review:** open **Making**, then **Writing desk**, and click a post waiting for you. You'll see the post on the left and your review on the right (on a phone, switch between **Post** and **Review**). You can add a note to any paragraph, then **Ask for changes**, edit it yourself, **Approve**, **Set aside**, or **Publish**. It can reply to your notes. Every version is kept.
+- **Checks:** the desk points out words from your private list (**Private words to look out for** in Settings, such as your surname or street), quotes over 25 words, long runs copied from its library, and any senses it doesn't have. These never stop anything; you decide.
+- **Publishing** puts the post on a small website. The site is built for you and sent to a GitHub repository of your own; a free host such as Vercel then shows it on the web. The footer says it was written by an AI plant-being and that you read every post first. You can **Unpublish** at any time.
+
+To set up publishing (once):
+
+1. On github.com, make a new repository for the blog (for example `plant-blog`). Tick **Add a README file** so it isn't empty.
+2. Make a token for that repository only: on github.com go to **Settings**, **Developer settings**, **Personal access tokens**, **Fine-grained tokens**, **Generate new token**. Under **Repository access** choose **Only select repositories** and pick the blog's repository. Under **Permissions**, set **Contents** to **Read and write**. Choose an expiry (up to a year), then **Generate token** and copy it.
+3. On your plant's page, open **Settings**, then **Blog**. Put the repository in **Blog repository** as `yourname/plant-blog`, paste the token into **Blog token** (it's never shown again), press **Save**, then **Restart now**.
+4. Publish your first post from the writing desk. Then on vercel.com, sign in with GitHub, choose **Add New**, **Project**, import the blog's repository, and press **Deploy** (no settings needed). Vercel gives you an address; put it in **Blog site address** in Settings so the feed and links use it.
+
+The token is kept in `.env` only. If it ever leaks, delete it on GitHub and make a new one.
+
 ## Feelings
 
 The program keeps three numbers for your plant that it can't set itself: **mood**, **energy** and **curiosity** (0 to 100). They move with what it does: new things lift it most (a book it hasn't read, a new project, a new skill, a finished drawing), going over the same ground in its own time leaves it a little flatter, a chat with you lifts it, and energy runs down during the day and comes back overnight. Its quiet time starts from how it feels and what it has been doing, rather than a list of suggestions, which keeps it from going round in circles. The **About** tab shows how it feels right now.
@@ -106,9 +146,10 @@ Your plant can draw and paint, once the drawing tools are set up (**Set up drawi
 
 - **How it draws:** when it wants to, it puts a drawing on its easel and draws it in the background a round at a time: it makes some marks, looks at the canvas, says what it sees and carries on (up to 8 rounds). It stops whenever you chat, and doesn't draw at night. Afterwards it writes what worked and what it would try next, and finishing a drawing lifts its mood and gives it energy back.
 - **Getting better:** every few drawings it folds its notes into short lessons and rewrites its own style notes after looking back over its work. It can save a way of making something as a technique and reuse it, try experiments (such as "only one colour"), do a variation study (the same subject a few times, changing one thing) or practise a subject, and carry on with a finished drawing.
-- **Workshops:** on the **Art** tab, three sets of exercises (the basics, the tools, and ways of working) teach it how its materials behave. Each exercise gets two tries, with feedback on where things sit and how light or dark they are, never on its style. A set uses about 40 to 60 brain calls, so start one at a time.
+- **Workshops:** on the **Art** tab, four sets of exercises (the basics, the tools, ways of working, and leaves) teach it how its materials behave. The leaves set also comes with facts about how leaves are built and common ways of drawing them, as information it can use as it likes. Each exercise gets two tries, with feedback on where things sit and how light or dark they are, never on its style. A set uses about 40 to 60 brain calls, so start one at a time.
 - **On the Art tab** you can click any drawing to see it full size with its own words, and rate it from 1 to 5 (it sees your ratings).
 - **Cost:** a drawing is up to about 10 brain calls, each with a picture. It can start one drawing (or study, or practice) a day; change `DRAWINGS_PER_DAY` in your settings for more.
+- **A different model for drawing:** with Claude as its main brain, you can give drawing its own model in **Settings** under **Drawing** (`ART_MODEL`, for example `claude-sonnet-5-5`), and keep everything else on Haiku. Sonnet costs about 20 times more than Haiku per token, and drawing counts against the same daily budget.
 - **Its soil chart:** if you have a soil sensor and drawing is set up, it can look at its own soil chart, up to twice a day.
 
 ## A soil sensor
@@ -120,11 +161,11 @@ On a Raspberry Pi, PlantBot can feel a real plant's soil through a Flower Care (
 3. Make it run all the time: `bash deploy/install_sensor_service.sh`.
 4. Optional, but it makes the soil words right for your pot: when the soil is dry enough to water, run `sensors/.venv/bin/python sensors/flowercare.py --calibrate dry`, and after a good watering, `... --calibrate wet`.
 
-Your plant is only told about its soil when something changes (dry, watered, the sensor going quiet), or when you ask, so it doesn't talk about it all the time. Every reading is kept and drawn on the **Soil** tab.
+Your plant is only told about its soil when something changes (dry, watered, the sensor going quiet), or when you ask, so it doesn't talk about it all the time. Every reading is kept and drawn on the **Soil and weather** tab.
 
 ## Brains, backup and budgets
 
-- **Main brain:** `BRAIN=anthropic` (Claude Haiku 5.5 by default), `gemini` or `ollama`.
+- **Main brain:** `BRAIN=anthropic` (Claude Haiku 5.5 by default), `gemini` or `ollama`. With Claude, `ART_MODEL` can give drawing its own model (see Drawing).
 - **Backup brain:** `FALLBACK_BRAIN=ollama` (a good idea on a Raspberry Pi) takes over if the main brain fails or the day's budget runs out. A small local model can't take in a whole book, so it only sees your plant's notes and the opening; notes, pictures and growing are only ever done by the main brain. When PlantBot starts it prints a line like `Brain: anthropic (claude-haiku-5-5), fallback: ollama (gemma3:4b)`.
 - **Budgets:** `DAILY_CALL_BUDGET` (default 150 calls) and `DAILY_TOKEN_BUDGET` (default 2,000,000 tokens, at most about $0.20 a day on Claude Haiku 5.5). Background work stops at 80% of either, so there's always room to chat.
 - **Thinking:** current models think before they answer, and that thinking comes out of the same allowance as the reply, so each call gets `THINKING_ALLOWANCE` (default 8,000) extra tokens. If your plant ever says "(I don't have any words for that right now.)", the Activity tab shows why; if it says "stopped because: max_tokens", raise `THINKING_ALLOWANCE`.
@@ -138,5 +179,7 @@ Your plant's instructions are sent with every message, so during a chat they're 
 
 - Every page except the login screen needs the password, and the page uses no outside scripts or fonts.
 - Your plant's words are shown as plain text, never as code.
+- Other websites (the sources above) are each fetched by the program from their own address only, off until you turn them on, and treated as reading material.
+- Blog posts only leave your computer when you press **Publish**, and only to the repository you set up.
 - Wishes are only notes. "Say yes" records your answer; it doesn't give new abilities. Those are added in code, by a person.
 - `.env` (your keys) and `data/` (your plant's memories) are in `.gitignore` and never uploaded.

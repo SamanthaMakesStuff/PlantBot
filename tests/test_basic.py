@@ -20,7 +20,9 @@ def make(replies=None, call_budget=0, fallback=None):
     usage = Usage(tmp / "usage.json")
     brain = MockBrain(replies)
     router = BrainRouter(brain, fallback, usage, call_budget, 0)
-    return PlantAgent(router, mem), mem, brain, router
+    agent = PlantAgent(router, mem)
+    agent.window.extras = None  # tests never reach the internet: the window's other sources are tested with samples
+    return agent, mem, brain, router
 
 
 class Tests(unittest.TestCase):

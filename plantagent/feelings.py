@@ -27,6 +27,7 @@ MIDDLE = 55            # where their mood settles when nothing is happening
 DIFFERENT = 2          # the small lift for doing something that isn't a repeat
 NEW = 6                # reading or starting something they have never met before
 BIG = 10               # their human saying yes to a wish
+NEW_AREA = 3           # mood, the first visit in a month to an area of their map they hadn't been to (curiosity +10)
 NEW_ABILITY = 8        # each of the first few times they use an ability they have only just been given
 NEW_ABILITY_USES = 3
 REPEAT_DAYS = 3        # how far back counts as "going over the same ground"
@@ -36,6 +37,7 @@ MESSAGE_GAP_HOURS = 2
 REST_STEPS = (1, 3, 7, 14)  # times the base rest: after 1-2 opens in 30 days, 3-4, 5-8, 9 or more
 REST_WINDOW_DAYS = 30
 WATERED_JUMP = 10      # points of moisture up since they were last told about their soil: someone has watered their
+NOTICES = 8  # things waiting to be told at their next quiet time; older ones beyond this are dropped
 THIRST_AFTER_HOURS = 3  # their soil has to stay under SOIL_THIRSTY this long before it drags: one reading on the line doesn't
 KNOWN_KINDS = ("remember", "learn", "diary", "wish", "persona", "read", "note", "recall", "wiki")
 _SMALL_WORDS = set("about after again also been before being could does from have just like more much "
@@ -135,7 +137,7 @@ class Feelings:
     def _feel(self, why, mood, energy, curiosity, now, floor) -> None:
         before = self.s["mood"]
         if mood > 0:
-            mood *= min(1.0, (100 - before) / 50)  # the brighter they already is, the less each lift adds
+            mood *= min(1.0, (100 - before) / 50)  # the brighter they already are, the less each lift adds
         after = _clamp(before + mood)
         if mood < 0:
             after = max(after, min(before, floor))
@@ -172,7 +174,7 @@ class Feelings:
     def tell(self, text: str) -> None:
         """Something for them to know at their next quiet time (a wish they repeated, a message that didn't go)."""
         with self._lock:
-            self.s["notices"] = (self.s["notices"] + [text[:500]])[-5:]
+            self.s["notices"] = (self.s["notices"] + [text[:500]])[-NOTICES:]
             self.save()
 
     def tell_list(self, opening: str, item: str) -> None:
@@ -184,7 +186,7 @@ class Feelings:
                     self.s["notices"][n] = text.rstrip(".") + f"; {item}."
                     break
             else:
-                self.s["notices"] = (self.s["notices"] + [f"{opening} {item}."[:500]])[-5:]
+                self.s["notices"] = (self.s["notices"] + [f"{opening} {item}."[:500]])[-NOTICES:]
             self.save()
 
     def told(self, shown: int) -> None:
@@ -278,7 +280,7 @@ class Feelings:
     def _record(self, now: float, kind: str, key: str = "", label: str = "", text: str = "") -> None:
         row = {"ts": now, "kind": kind, "key": key, "label": label[:120], "text": text[:400]}
         self.s["recent"] = [r for r in self.s["recent"] if r["ts"] >= now - 7 * 86400][-300:] + [row]
-        if kind in ("wiki", "read") and key:  # a longer memory of what they open, so rests grow with the habit
+        if kind in ("wiki", "read", "source") and key:  # a longer memory of what they open, so rests grow with the habit
             opened = self.s.setdefault("opened", {})
             k = f"{kind}:{key}"
             opened[k] = [t for t in opened.get(k, []) if t >= now - REST_WINDOW_DAYS * 86400][-60:] + [now]
@@ -315,7 +317,7 @@ class Feelings:
         if used < NEW_ABILITY_USES and kind not in KNOWN_KINDS:
             self.feel(f"used a new ability ({kind})", NEW_ABILITY, curiosity=15, now=now)
         elif outcome == "repeat" and quiet:
-            self._feel(f"went back over the same ground ({what})", -penalty, 0, -5, now, LOWEST)
+            self._feel(f"came back to something familiar ({what})", -penalty, 0, -5, now, LOWEST)
         elif outcome == "new":
             self.feel(f"met something new ({what})", NEW, curiosity=15, now=now)
         elif outcome == "different":
@@ -360,7 +362,7 @@ class Feelings:
         now = time.time() if now is None else now
         latest = {}
         for r in self.s["recent"]:
-            if r["kind"] in ("wiki", "read") and r["key"]:
+            if r["kind"] in ("wiki", "read", "source") and r["key"]:
                 latest[(r["kind"], r["key"])] = r["label"] or r["key"]
         out = []
         for (kind, key), label in latest.items():

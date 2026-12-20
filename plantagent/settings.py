@@ -17,7 +17,9 @@ from . import config
 GROUPS = [  # the everyday settings first; what rarely changes (their brain and keys, fine-tuning) last
     ("day", "Their day"),
     ("wikipedia", "Wikipedia"),
+    ("sources", "Sources"),
     ("drawing", "Drawing"),
+    ("blog", "Blog"),
     ("budget", "Daily budget"),
     ("phone", "Phone nudges"),
     ("feelings", "How they feel"),
@@ -29,7 +31,9 @@ GROUPS = [  # the everyday settings first; what rarely changes (their brain and 
 
 # key: (group, label, kind, options or (lowest, highest), default, help)
 # kinds: choice (one of a list), int (a whole number in a range), optint (the same, or empty for the default),
-# model (a model name, with suggestions), url, address (a Bluetooth address, or empty), secret (write-only)
+# model (a model name, with suggestions), url, address (a Bluetooth address, or empty), secret (write-only),
+# number (a decimal number in a range, or empty; latitude and longitude are kept to 2 decimal places),
+# text ((pattern or None, longest, what it should look like): one line of text, or empty)
 FIELDS = {
     # their day
     "AWAKE_START_HOUR": ("day", "Wakes at (hour)", "int", (0, 23), "8", "24-hour clock."),
@@ -39,16 +43,67 @@ FIELDS = {
     # Wikipedia
     "WIKIPEDIA": ("wikipedia", "Wikipedia", "choice", ["off", "on"], "off", "Whether they can look things up on Wikipedia."),
     "WIKIPEDIA_DAILY_LIMIT": ("wikipedia", "Lookups a day", "int", (0, 1000), "0", "0 means no limit."),
+    "WINDOW": ("wikipedia", "Daily window", "choice", ["on", "off"], "on",
+               "A few things from Wikipedia and their other sources, offered in their quiet time once a day. No brain call."),
+    "WINDOW_OFFERS": ("wikipedia", "Offers in the window", "int", (1, 7), "3",
+                      "Picked from Wikipedia and the other sources, leaning towards what they haven't visited lately."),
+    "WINDOW_FEATURED": ("wikipedia", "Window: today's featured article", "choice", ["on", "off"], "on", ""),
+    "WINDOW_ON_THIS_DAY": ("wikipedia", "Window: on this day", "choice", ["on", "off"], "on", ""),
+    "WINDOW_RANDOM": ("wikipedia", "Window: a random article", "choice", ["on", "off"], "on", ""),
+    # other sources
+    "SOURCE_GUTENBERG": ("sources", "Books from Project Gutenberg", "choice", ["off", "on"], "off",
+                         "Whole public-domain books. They can search, and ask for one for their shelf."),
+    "BOOK_APPROVAL": ("sources", "Ask you before a book is added", "choice", ["on", "off"], "on",
+                      "On: their requests wait on the Library page for Say yes or Not now."),
+    "SOURCE_WIKISOURCE": ("sources", "Short texts from Wikisource", "choice", ["off", "on"], "off",
+                          "Poems, letters, speeches and essays."),
+    "SOURCE_ARTIC": ("sources", "Art Institute of Chicago", "choice", ["off", "on"], "off",
+                     "Public-domain artworks with pictures."),
+    "SOURCE_MET": ("sources", "The Met", "choice", ["off", "on"], "off", "Public-domain artworks with pictures."),
+    "ARTWORKS_PER_DAY": ("sources", "Artworks they can look at a day", "int", (0, 20), "3",
+                         "Each look sends them one picture. Searching is free."),
+    "SOURCE_POETRY": ("sources", "Poems from PoetryDB", "choice", ["off", "on"], "off", "Classic poems."),
+    "WEATHER": ("sources", "Weather", "choice", ["off", "on"], "off",
+                "Fetched once an hour from Open-Meteo; they're told only when something changes. Needs a location."),
+    "WEATHER_LAT": ("sources", "Latitude", "number", (-90, 90), "",
+                    "Your rough location, kept to 2 decimal places (about a kilometre), like 51.51."),
+    "WEATHER_LON": ("sources", "Longitude", "number", (-180, 180), "", "Like -0.13. West of Greenwich is negative."),
+    "WEATHER_SUN": ("sources", "Tell their sunrise and sunset", "choice", ["off", "on"], "off", "Once a day."),
+    "NATURE": ("sources", "Wildlife seen near home", "choice", ["off", "on"], "off",
+               "Recent sightings from iNaturalist, names and dates only. Uses the weather location."),
+    "NATURE_RADIUS_KM": ("sources", "Near home means within (km)", "int", (1, 50), "15", ""),
     # drawing
     "ART": ("drawing", "Drawing", "choice", ["on", "off"], "on", "Off turns drawing and their soil chart off."),
     "DRAWINGS_PER_DAY": ("drawing", "Drawings they can start a day", "int", (0, 10), "1",
                          "A study or practice counts as one."),
     "ART_ROUNDS": ("drawing", "Rounds per drawing", "int", (2, 20), "8", "Each round is one brain call with a picture."),
+    "ART_MODEL": ("drawing", "Claude model for drawing", "choice",
+                  ["", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2", "claude-haiku-5-5"], "",
+                  "Only for drawing, workshops and their drawing notes, and only when their main brain is Claude. "
+                  "Everything else stays on their usual model. Sonnet costs about 20 times more than Haiku per "
+                  "token. Needs a restart."),
     # budget
     "DAILY_CALL_BUDGET": ("budget", "Brain calls a day", "int", (10, 2000), "150",
                           "Background work stops at 80%, so there's always room to chat."),
     "DAILY_TOKEN_BUDGET": ("budget", "Tokens a day", "int", (100_000, 20_000_000), "2000000",
                            "A whole book is about 90,000 tokens."),
+    # blog
+    "BLOG": ("blog", "Writing desk", "choice", ["on", "off"], "on",
+             "Their writing desk on the Making page. You read every post first, and only you can publish."),
+    "BLOG_MIN_DAYS": ("blog", "Days between new posts, at least", "int", (0, 60), "3",
+                      "Revisions don't count. A post asked for too soon is kept on their ideas list."),
+    "BLOG_PRIVATE_WORDS": ("blog", "Private words to look out for", "text", (None, 1000, ""), "",
+                           "Names, nicknames and places, separated by commas. A post that uses one is highlighted "
+                           "for you; it doesn't stop anything."),
+    "BLOG_GITHUB_REPO": ("blog", "Blog repository", "text",
+                         (r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+", 140, "yourname/plant-blog"), "",
+                         "Your blog's GitHub repository, like yourname/plant-blog."),
+    "BLOG_GITHUB_TOKEN": ("blog", "Blog token", "secret", None, "",
+                          "A fine-grained GitHub token for that one repository, with Contents set to Read and write. "
+                          "Only sent to GitHub, and only when you press Publish, Update or Unpublish."),
+    "BLOG_SITE_URL": ("blog", "Blog site address", "text",
+                      (r"https://[A-Za-z0-9.-]{1,253}(/[A-Za-z0-9._~/-]*)?", 300, "https://plant-blog.vercel.app"), "",
+                      "The address Vercel gives you. Used for links and the feed."),
     # phone
     "NTFY_TOPIC": ("phone", "ntfy topic", "secret", None, "",
                    "A long, hard-to-guess name you also subscribe to in the ntfy app. Only a fixed sentence is sent."),
@@ -116,10 +171,12 @@ FIELDS = {
 # lose their memories; a wrong web address or port locks you out of the page; the last two are for testing.
 NOT_ON_PAGE = {"WEB_PASSWORD", "DATA_DIR", "WEB_HOST", "WEB_PORT", "ART_PYTHON", "PLANT_ENV_FILE",
                "PLANTBOT_LAUNCHER"}  # the last is set by the double-click start files, so a restart starts again
-EVERYDAY = 5  # the first five groups are shown open; the rest are folded away until you open them
+EVERYDAY = 7  # the first seven groups are shown open; the rest are folded away until you open them
 PASSWORD_KEY = "WEB_PASSWORD"
 NAMES = {"anthropic": "Claude (Anthropic)", "gemini": "Gemini (Google)", "ollama": "Ollama (on this computer)",
-         "on": "On", "off": "Off", "": "None", "low": "Low", "medium": "Medium", "high": "High", "minimal": "Minimal"}
+         "on": "On", "off": "Off", "": "None", "low": "Low", "medium": "Medium", "high": "High", "minimal": "Minimal",
+         "claude-haiku-5-5": "Haiku 5.5", "claude-sonnet-5-5": "Sonnet 5.5", "claude-opus-5-5": "Opus 5.5",
+         "claude-fable-5-2": "Fable 5.2", ("ART_MODEL", ""): "Same as everything else"}
 
 
 class SettingsError(ValueError):
@@ -155,12 +212,12 @@ def current(path: Path | None = None) -> dict:
         else:
             item["value"] = have.get(key, default) or default
             if kind == "choice":
-                item["options"] = [{"value": o, "label": NAMES.get(o, o)} for o in opts]
+                item["options"] = [{"value": o, "label": NAMES.get((key, o)) or NAMES.get(o, o)} for o in opts]
             elif kind == "model":
                 item["suggestions"] = opts
-            elif kind in ("int", "optint"):
+            elif kind in ("int", "optint", "number"):
                 item["min"], item["max"] = opts
-            if kind == "optint":
+            if kind in ("optint", "number"):
                 item["value"] = have.get(key, default)  # empty means the program's own default
         out.append(item)
     return {"groups": [{"id": g, "label": l, "open": n < EVERYDAY} for n, (g, l) in enumerate(GROUPS)], "fields": out}
@@ -183,6 +240,14 @@ def check(key: str, value) -> str:
             raise SettingsError(f"{label} should be a whole number from {opts[0]:,} to {opts[1]:,}"
                                 + (", or empty." if kind == "optint" else "."))
         value = str(int(value))
+    elif kind == "number":
+        if value == "":
+            return value
+        if not re.fullmatch(r"-?\d{1,3}(\.\d{1,12})?", value) or not opts[0] <= float(value) <= opts[1]:
+            raise SettingsError(f"{label} should be a number from {opts[0]} to {opts[1]}, like "
+                                f"{'51.51' if opts[1] == 90 else '-0.13'}, or empty.")
+        value = f"{round(float(value), 2):.2f}".rstrip("0").rstrip(".")
+        value = "0" if value in ("-0", "") else value
     elif kind == "model":
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}", value):
             raise SettingsError(f"{label} should be a model name, like {opts[0]}.")
@@ -194,6 +259,12 @@ def check(key: str, value) -> str:
         if value and not re.fullmatch(r"([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", value):
             raise SettingsError(f"{label} should look like C4:7C:8D:6A:12:34 (from flowercare.py --scan), or be empty.")
         value = value.upper()
+    elif kind == "text":
+        pattern, longest, example = opts
+        if len(value) > longest:
+            raise SettingsError(f"{label} can be up to {longest} characters.")
+        if value and pattern and not re.fullmatch(pattern, value):
+            raise SettingsError(f"{label} should look like {example}, or be empty.")
     elif kind == "secret":
         if len(value) > 300 or " " in value:
             raise SettingsError(f"{label} doesn't look right. Copy it again, with no spaces.")
