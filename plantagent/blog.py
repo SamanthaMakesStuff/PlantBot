@@ -97,6 +97,12 @@ def site_url() -> str:
     return u if re.match(r"^https://[A-Za-z0-9.-]{1,253}(/[A-Za-z0-9._~/-]*)?$", u) else ""
 
 
+def base_path() -> str:
+    """The folder the blog is served under on a bigger site (like /penny), or "" when it has a site of its own."""
+    p = _env("BLOG_BASE_PATH").rstrip("/")
+    return p if blogsite.BASE_PATH_RE.match(p) else ""
+
+
 def can_publish() -> bool:
     """Whether the blog's GitHub details are saved. The token itself is only read when publishing."""
     return bool(repo() and _env("BLOG_GITHUB_TOKEN"))
@@ -858,7 +864,7 @@ class Desk:
     def _commit(self, posts: list, message: str, github=None) -> str:
         persona = self.agent.persona or {}
         files = blogsite.site_files(posts, self.picture, persona.get("name", "PlantBot"),
-                                    persona.get("variety", "houseplant"), site_url())
+                                    persona.get("variety", "houseplant"), site_url(), base_path())
         gh = github or blogsite.GitHub(repo(), _env("BLOG_GITHUB_TOKEN"))
         return gh.commit(files, message)
 
