@@ -109,6 +109,18 @@ class NewToolTests(unittest.TestCase):
         red = Image.new("RGB", ref.size, (220, 60, 40))
         self.assertIn("warmer", " ".join(ws.compare(ref, red)))
 
+    def test_leaf_references_are_leaves_in_grey_or_colour(self):
+        for name in ("anatomy", "venation", "shapes", "leaflight", "greens", "leafpaint", "sprig"):
+            ref = ws.reference(name)
+            self.assertIsNotNone(ref, name)
+            self.assertEqual(ref.size, (ws.SIDE, ws.SIDE))
+            grey = ref.convert("L")
+            self.assertLess(grey.getextrema()[0], 120, name)  # something dark is drawn on the light sheet
+        self.assertIsNone(ws.reference("varieties"))  # their own choice of plants: no reference
+        self.assertIn("warm", " ".join(ws.compare(ws.reference("greens"), ws.reference("greens"))))
+        shapes = ws.reference("shapes").convert("L")
+        self.assertLess(shapes.getpixel((int(ws.SIDE * 0.17), int(ws.SIDE * 0.74))), 100)  # the round leaf is solid
+
 
 class TechniqueTests(unittest.TestCase):
     def test_the_evaluator_does_sums_and_nothing_else(self):
@@ -266,6 +278,21 @@ class StudioMoreTests(unittest.TestCase):
         self.assertEqual(self.studio.request_workshop(set_name="ways"), 4)
         self.assertEqual(self.studio.request_workshop(set_name="nonsense"), 0)
         self.assertIn("grades", [j["exercise"] for j in self.studio.queue()])
+        self.assertEqual(self.studio.request_workshop(set_name="leaves"), 8)
+
+    def test_the_leaf_workshop_comes_with_notes_on_leaves(self):
+        from plantagent.artist import EXERCISES, LESSONS, WORKSHOP_SETS
+        self.assertEqual(set(LESSONS), set(WORKSHOP_SETS["leaves"][1]))
+        self.assertTrue(set(WORKSHOP_SETS["leaves"][1]) <= set(EXERCISES) & set(ws.EXERCISES))
+        self.studio.request_workshop(["venation"])
+        self.brain.replies = [round_reply()]
+        self.studio.step()
+        sent = json.dumps(self.brain.calls[-1][1])
+        self.assertIn("Vein patterns", sent)
+        self.assertIn("Some notes for this exercise", sent)
+        self.assertIn("peltate", sent)
+        self.assertEqual(sent.count('"type": "image"'), 1)  # the reference
+        self.assertTrue(self.agent.apply_actions([("workshop", "sprig")])[0].startswith("went back"))
 
 
 @needs_medium
@@ -285,7 +312,7 @@ class ArtWebMoreTests(unittest.TestCase):
         self.assertEqual(self.c.call("POST", "/api/art/workshop", {"set": "nope"})[0], 400)
         self.assertEqual(self.c.call("POST", "/api/art/workshop", {"set": "tools"})[1]["added"], 6)
         body = self.c.call("GET", "/api/art")[1]
-        self.assertEqual(set(body["sets"]), {"basics", "tools", "ways"})
+        self.assertEqual(set(body["sets"]), {"basics", "tools", "ways", "leaves"})
         for key in ("style_notes", "style_versions", "lessons", "techniques"):
             self.assertIn(key, body)
 

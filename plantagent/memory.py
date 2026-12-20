@@ -10,6 +10,7 @@ import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from .interests import Interests
 from .pictures import MARKER, marker, unmark
 
 
@@ -118,6 +119,23 @@ def _chunks(text: str, size: int = 1500):
     if buf.strip():
         yield start, buf.strip()
 
+LOVE = re.compile(r"\s*keeping\s+(?:it\s+|this\s+)?as\s+a\s+(?:long[- ]standing\s+)?love\b", re.I)
+BUDDING_DAYS = 7
+SEASON_WORDS = {"going": "flourishing", "paused": "resting", "love": "long-standing love", "finished": "finished"}
+
+
+def season(p: dict, now: datetime | None = None) -> str:
+    """A project's season, worked out from what's already there: budding (started in the last week, or fewer than
+    3 notes), flourishing, resting (the two-week rest), long-standing love, or finished."""
+    status = p.get("status", "going")
+    if status != "going":
+        return SEASON_WORDS.get(status, status)
+    since = ((now or datetime.now()) - timedelta(days=BUDDING_DAYS)).strftime("%Y-%m-%d %H:%M")
+    if str(p.get("started", "")) >= since or len(p.get("notes", [])) < 3:
+        return "budding"
+    return "flourishing"
+
+
 class Memory:
     def __init__(self, data_dir: Path) -> None:
         self.dir = Path(data_dir)
@@ -135,8 +153,12 @@ class Memory:
         self.chat_path = self.dir / "chat_log.jsonl"
         self.activity_path = self.dir / "activity.jsonl"
         self.wish_status_path = self.dir / "wishes_status.json"
+        self.source_path = self.dir / "wikisource.json"  # Wikisource pages they have read, when, and their notes on them
+        self.book_requests_path = self.dir / "book_requests.json"  # books they have asked for from Project Gutenberg
+        self.art_looks_path = self.dir / "art_looks.json"  # artworks they have looked at (words only, no pictures)
         self.library_dir = self.dir / "library"
         self._log_lock = threading.Lock()
+        self.interests = Interests(self.dir)  # their map: what they spend time with, sorted into broad areas
         self._activity_count = 0
         if self.activity_path.exists():
             with self.activity_path.open(encoding="utf-8") as f:
@@ -227,7 +249,8 @@ class Memory:
             before = list(reads.get(title, []))
             reads[title] = (before + [now_stamp()])[-50:]
             self.wiki_reads_path.write_text(json.dumps(reads, ensure_ascii=False), encoding="utf-8")
-            return before
+        self.interests.visit("wiki", title)
+        return before
 
     def _wiki_notes(self) -> dict:
         try:
@@ -439,9 +462,13 @@ class Memory:
             data = {}
         data.setdefault("projects", [])
         data.setdefault("goals", [])
+        for p in data["projects"]:
+            p["season"] = season(p)
         return data
 
     def _save_projects(self, data: dict) -> None:
+        for p in data.get("projects", []):
+            p["season"] = season(p)
         tmp = self.projects_path.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, self.projects_path)
@@ -469,7 +496,11 @@ class Memory:
             if re.match(r"(finished|done|completed)\b", text.lower()):
                 project["status"], what = "finished", "finished"
                 project.pop("paused_until", None)
-            elif re.match(r"(pause|pausing|paused|putting (it|this) on hold|on hold)\b", text.lower()):
+            elif LOVE.match(text):
+                project["status"], what = "love", "love"
+                project.pop("paused_until", None)
+                project["loved"] = now_stamp()
+            elif re.match(r"(pause|pausing|paused|resting|putting (it|this) on hold|on hold)\b", text.lower()):
                 until = datetime.now() + timedelta(days=self.PAUSE_DAYS)
                 project["status"], what = "paused", "paused"
                 project["paused_until"], project["asked"] = until.strftime("%Y-%m-%d %H:%M"), ""
@@ -478,10 +509,40 @@ class Memory:
                 project.pop("paused_until", None)
             project["notes"] = (project["notes"] + [{"t": now_stamp(), "text": text}])[-self.MAX_PROJECT_NOTES:]
             self._save_projects(data)
-            return project, what
+        self.interests.visit("project", project["name"])
+        return project, what
 
     PAUSE_DAYS = 14
     ASK_AGAIN_DAYS = 3
+
+    def set_project_love(self, key: str):
+        """Their human keeps a project as a long-standing love (from the Projects tab), as a note starting "keeping as
+        a love" does. Returns the project, or None if there isn't one that's going or resting."""
+        with self._log_lock:
+            data = self.projects()
+            p = next((p for p in data["projects"] if p["key"] == key and p["status"] in ("going", "paused")), None)
+            if p is None:
+                return None
+            p["status"], p["loved"] = "love", now_stamp()
+            p.pop("paused_until", None)
+            self._save_projects(data)
+            return p
+
+    def love_offers(self, now: datetime | None = None) -> list:
+        """Projects that have been part of them for a while: notes on 12 or more different days over 4 weeks or
+        more, still going. Only an offer; interests.offer_once makes sure it's made once in 60 days."""
+        now = now or datetime.now()
+        out = []
+        for p in self.projects()["projects"]:
+            if p["status"] != "going":
+                continue
+            days = sorted({n["t"][:10] for n in p["notes"] if n.get("t")})
+            if len(days) >= 12 and days[0] <= (now - timedelta(days=28)).strftime("%Y-%m-%d"):
+                out.append(p)
+        return out
+
+    def love_names(self) -> list:
+        return [p["name"] for p in self.projects()["projects"] if p["status"] == "love"]
 
     def set_project_pause(self, key: str, pause: bool):
         """Pauses a project for two weeks, or picks it up again (their human can do this from the Projects tab).
@@ -552,7 +613,7 @@ class Memory:
                     until = day_name(datetime.strptime(until, "%Y-%m-%d %H:%M"))
                 except ValueError:
                     pass
-                lines.append(f"- {p['name']} (paused until {until}; reading about it, or a note on it, picks it up again)")
+                lines.append(f"- {p['name']} (resting until {until}; reading about it, or a note on it, picks it up again)")
         return "\n".join(lines)
 
     @staticmethod
@@ -589,13 +650,13 @@ class Memory:
                 self._save_projects(data)
 
     def project_lines(self) -> str:
-        """Their projects, for their instructions: what's going, and the latest note on each."""
+        """Their projects, for their instructions: what's going, its season, and the latest note on each."""
         lines = []
         for p in self.projects()["projects"]:
             if p["status"] != "going" or not p["notes"]:
                 continue
             last = p["notes"][-1]
-            lines.append(f"- {p['name']} (started {p['started'][:10]}, {len(p['notes'])} notes; last on "
+            lines.append(f"- {p['name']} ({p['season']}; started {p['started'][:10]}, {len(p['notes'])} notes; last on "
                          f"{last['t']}: {last['text'][:160]})")
         return "\n".join(lines[-self.MAX_PROJECTS:])
 
@@ -688,12 +749,14 @@ class Memory:
         return max(1, -(-chars // self.DOC_PART_CHARS))
 
     def save_document(self, name: str, text: str, pictures: list | None = None, skipped: dict | None = None,
-                      kind: str = "document", shelved: bool = False) -> dict:
+                      kind: str = "document", shelved: bool = False, title: str = "", source: dict | None = None) -> dict:
         """Stores a shared document and returns its entry: id, title, chars, words, parts, added, and
-        picture counts. pictures are {"kind", "mime", "data"} for markers ⟦1⟧, ⟦2⟧... in the text."""
+        picture counts. pictures are {"kind", "mime", "data"} for markers ⟦1⟧, ⟦2⟧... in the text.
+        title replaces the one made from the file name; source says where it came from (a book from Project
+        Gutenberg: {"name": "Project Gutenberg", "gutenberg": 1342, "author": ...})."""
         with self._log_lock:
             self.library_dir.mkdir(exist_ok=True)
-            title = re.sub(r"[_\-]+", " ", Path(name).stem).strip() or "document"
+            title = " ".join(str(title).split()) or re.sub(r"[_\-]+", " ", Path(name).stem).strip() or "document"
             base = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40] or "document"
             slug, n = base, 2
             index = self._library_index()
@@ -711,6 +774,8 @@ class Memory:
                      "pictures": sum(1 for _, p in pictures if p["kind"] == "picture"),
                      "scanned_pages": sum(1 for _, p in pictures if p["kind"] == "page"),
                      "pictures_todo": len(pictures), "pictures_skipped": sum((skipped or {}).values()), "kind": kind}
+            if source:
+                entry["source"] = source
             if pictures:
                 folder = self._pictures_dir(slug)
                 folder.mkdir(exist_ok=True)
@@ -749,7 +814,7 @@ class Memory:
             cuts.append(at)
         return cuts + [len(text)]
 
-    # the reading record: kept by the program every time they open or reads a part, so they can rely on it
+    # the reading record: kept by the program every time they open or read a part, so they can rely on it
     def note_read(self, doc_id: str, part: int) -> None:
         with self._log_lock:
             index = self._library_index()
@@ -761,6 +826,8 @@ class Memory:
             if not entry.get("finished") and len(self._parts_read(entry)) >= self.parts_of(entry.get("chars", 0)):
                 entry["finished"] = now_stamp()
             self._write_index(index)
+        if entry.get("kind") != "picture":
+            self.interests.visit("book", entry.get("title", ""))  # a book is one thing on their map, not one per part
 
     def _parts_read(self, entry: dict) -> list:
         """The parts they have read: those in the record, plus (for books from before the record was kept) those
@@ -1040,6 +1107,127 @@ class Memory:
             return None
         passages, found = find_passages(path.read_text(encoding="utf-8"), query, max_chars)
         return entry["title"], passages, found
+
+    def gutenberg_ids(self) -> dict:
+        """{Project Gutenberg number: library id} for the books in their library that came from there."""
+        return {int(e["source"]["gutenberg"]): e["id"] for e in self.library_items()
+                if isinstance(e.get("source"), dict) and isinstance(e["source"].get("gutenberg"), int)}
+
+    # ------------------------------------------------------------ book requests (Project Gutenberg)
+    BOOK_REQUESTS_WAITING = 5
+
+    def book_requests(self) -> list:
+        try:
+            data = json.loads(self.book_requests_path.read_text(encoding="utf-8"))
+            return [r for r in data if isinstance(r, dict)] if isinstance(data, list) else []
+        except Exception:
+            return []
+
+    def _save_book_requests(self, items: list) -> None:
+        self.book_requests_path.write_text(json.dumps(items[-200:], ensure_ascii=False), encoding="utf-8")
+
+    def add_book_request(self, book: dict) -> str:
+        """They ask for a book. Returns "asked", "already asked" or "too many waiting"."""
+        with self._log_lock:
+            items = self.book_requests()
+            waiting = [r for r in items if r.get("status") == "waiting"]
+            if any(r.get("id") == book["id"] for r in waiting):
+                return "already asked"
+            if len(waiting) >= self.BOOK_REQUESTS_WAITING:
+                return "too many waiting"
+            items.append({"id": book["id"], "title": book["title"], "author": book.get("author", ""),
+                          "status": "waiting", "asked": now_stamp()})
+            self._save_book_requests(items)
+            return "asked"
+
+    def book_request(self, book_id: int) -> dict | None:
+        return next((r for r in reversed(self.book_requests()) if r.get("id") == book_id), None)
+
+    def answer_book_request(self, book_id: int, status: str, doc_id: str = "") -> dict | None:
+        """Marks their waiting request for a book as "added" (on their shelf as doc_id) or "declined"."""
+        with self._log_lock:
+            items = self.book_requests()
+            for r in reversed(items):
+                if r.get("id") == book_id and r.get("status") == "waiting":
+                    r["status"], r["answered"] = status, now_stamp()
+                    if doc_id:
+                        r["doc_id"] = doc_id
+                    self._save_book_requests(items)
+                    return dict(r)
+            return None
+
+    # ------------------------------------------------------------ their Wikisource shelf
+    def _sources(self) -> dict:
+        try:
+            data = json.loads(self.source_path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+    def note_source_read(self, title: str, address: str = "") -> list:
+        """Records that they read a Wikisource page now. Returns when they had read it before."""
+        with self._log_lock:
+            data = self._sources()
+            page = data.setdefault(title, {"reads": [], "notes": [], "url": address})
+            before = list(page["reads"])
+            page["reads"] = (before + [now_stamp()])[-50:]
+            page["url"] = address or page.get("url", "")
+            self.source_path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        self.interests.visit("source", title)
+        return before
+
+    def source_title(self, name: str):
+        key = re.sub(r"[^a-z0-9]+", " ", str(name).lower()).strip()
+        return next((t for t in self._sources() if re.sub(r"[^a-z0-9]+", " ", t.lower()).strip() == key), None)
+
+    def add_source_note(self, name: str, note: str):
+        """Adds one of their notes to a Wikisource page they have read. Returns its title, or None."""
+        note = " ".join(re.sub(r"\[\[|\]\]", "", str(note)).split())[:600]
+        with self._log_lock:
+            title = self.source_title(name)
+            if not title or not note:
+                return None
+            data = self._sources()
+            data[title]["notes"] = (data[title].get("notes", []) + [{"t": now_stamp(), "text": note}])[-40:]
+            self.source_path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            return title
+
+    def source_notes(self, title: str, max_chars: int = 2500) -> str:
+        page = self._sources().get(title) or {}
+        return "\n".join(f"- [{n['t']}] {n['text']}" for n in page.get("notes", []))[-max_chars:]
+
+    def source_shelf(self) -> list:
+        shelf = [{"title": t, "url": p.get("url") or "https://en.wikisource.org/wiki/" + t.replace(" ", "_"),
+                  "reads": p.get("reads", []), "notes": p.get("notes", [])}
+                 for t, p in self._sources().items() if p.get("reads")]
+        return sorted(shelf, key=lambda a: a["reads"][-1], reverse=True)
+
+    def source_shelf_lines(self, limit: int = 20) -> str:
+        lines = []
+        for a in self.source_shelf()[:limit]:
+            times = "once" if len(a["reads"]) == 1 else f"{len(a['reads'])} times"
+            notes = f"; {len(a['notes'])} of your notes" if a["notes"] else ""
+            lines.append(f"- {a['title']} (read {times}, last on {day(a['reads'][-1])}{notes})")
+        return "\n".join(lines)
+
+    # ------------------------------------------------------------ artworks they have looked at
+    def art_looks(self) -> dict:
+        try:
+            data = json.loads(self.art_looks_path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+    def note_art_look(self, item: dict) -> None:
+        """Keeps the words about an artwork they looked at (never the picture), so they can draw after it later."""
+        with self._log_lock:
+            data = self.art_looks()
+            old = data.pop(item["id"], {})
+            data[item["id"]] = {k: item.get(k, "") for k in ("id", "title", "artist", "date", "medium", "collection",
+                                                             "image")}
+            data[item["id"]]["looks"] = (old.get("looks", []) + [now_stamp()])[-20:]
+            keep = dict(list(data.items())[-300:])
+            self.art_looks_path.write_text(json.dumps(keep, ensure_ascii=False), encoding="utf-8")
 
     def discard_document(self, doc_id: str) -> None:
         with self._log_lock:

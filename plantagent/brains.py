@@ -258,6 +258,16 @@ class MockBrain:
             text = "A mock book, read from start to finish."
         elif "write yourself reading notes" in last:
             text = "SUMMARY: A document my human shared with me.\n- Mock note one\n- Mock note two"
+        elif "at your writing desk" in last:
+            revising = "revising your blog post" in last
+            text = ("TITLE: " + ("What the leaf taught me, revised" if revising else "What the leaf taught me") + "\n"
+                    "POST:\nI have drawn the same leaf four times now. Each time I started from the middle, and each "
+                    "time it came out too narrow.\n\nOn the fourth try I drew the outline first. Committing to the "
+                    "edge before the veins felt like deciding something.\n\n## What I'd try next\n\n"
+                    "- fewer strokes for the veins\n- leaving the holes as paper from the start\n\n"
+                    "Next time I'd like to see what happens if I don't stop early.\n"
+                    "SOURCES:\n- A mock book from my library\n"
+                    + ("NOTE BACK: Thank you. I kept the line about stopping early, because it's true.\n" if revising else ""))
         elif "tidy your memory" in last:
             text = "- Mock memory line one\nDIARY: I tidied my thoughts."
         elif shown:
@@ -315,12 +325,15 @@ class BrainRouter:
         self.primary, self.fallback, self.usage = primary, fallback, usage
         self.call_budget, self.token_budget = call_budget, token_budget
         self.last_error = ""
+        self.art = None  # a brain for drawing only (ART_MODEL), or None to draw with the primary
+
 
     def describe(self) -> str:
         """Which brains are in use, for the start-up message, e.g. "anthropic (claude-haiku-5-5), fallback: ollama (gemma3:4b)"."""
         def one(b):
             return f"{b.name} ({b.model})" if getattr(b, "model", "") else b.name
-        return one(self.primary) + ", fallback: " + (one(self.fallback) if self.fallback else "none")
+        art = f", drawing: {one(self.art)}" if self.art else ""
+        return one(self.primary) + ", fallback: " + (one(self.fallback) if self.fallback else "none") + art
 
     def over_budget(self) -> bool:
         u = self.usage.snapshot()
@@ -330,7 +343,7 @@ class BrainRouter:
         )
 
     def complete(self, system, messages: list, max_tokens: int, light: list | None = None,
-                 use_fallback: bool = True, cache: str = "") -> BrainResult:
+                 use_fallback: bool = True, cache: str = "", purpose: str = "") -> BrainResult:
         """system: a string, or a list of layers from most to least stable (see _joined).
         light: shorter messages for the fallback brain (a small local model can't take a whole book).
         use_fallback=False: main brain only, for jobs a small model would do badly.
@@ -339,11 +352,13 @@ class BrainRouter:
         night's reflection, a background job) is cheaper without it.
           "instructions": cache their instructions' stable layers (a chat message carrying a document).
           "conversation": cache those and the conversation so far (an ordinary chat message).
-        Never cache a whole document: writing 90,000 tokens to a cache nobody re-reads only costs extra."""
+        Never cache a whole document: writing 90,000 tokens to a cache nobody re-reads only costs extra.
+        purpose="art": drawing calls, which use the drawing brain (ART_MODEL) when one is set. Same budget."""
         fallback = self.fallback if use_fallback else None
+        brain = self.art if (purpose == "art" and self.art) else self.primary
         if not self.over_budget():
             try:
-                result = self.primary.complete(system, messages, max_tokens, cache=cache)
+                result = brain.complete(system, messages, max_tokens, cache=cache)
                 self.usage.add(1, result.tokens_in + result.tokens_out, result.cache_read, result.cache_write)
                 return result
             except BrainError as e:
@@ -372,4 +387,9 @@ def build_router(cfg, mock: bool = False) -> BrainRouter:
     if mock:
         return BrainRouter(MockBrain(), None, usage, 0, 0)
     fallback = make(cfg.fallback_brain) if cfg.fallback_brain else None
-    return BrainRouter(make(cfg.brain), fallback, usage, cfg.daily_call_budget, cfg.daily_token_budget)
+    router = BrainRouter(make(cfg.brain), fallback, usage, cfg.daily_call_budget, cfg.daily_token_budget)
+    art_model = getattr(cfg, "art_model", "")
+    if cfg.brain == "anthropic" and art_model and art_model != cfg.anthropic_model:
+        # Drawing only, on a different Claude model (for example Sonnet for drawing and Haiku for everything else).
+        router.art = AnthropicBrain(cfg.anthropic_key, art_model, cfg.anthropic_effort, cfg.thinking_allowance)
+    return router

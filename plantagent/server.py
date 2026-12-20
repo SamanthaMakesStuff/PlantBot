@@ -12,17 +12,23 @@ import re
 import secrets
 import threading
 import time
+import traceback
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import art, settings
+from .agent import book_approval
 from .artist import WORKSHOP_SETS
+from .blog import DeskError
+from .blogsite import PublishError
 from .brains import BrainError, BudgetExceeded
 from .feelings import BIG
+from .interests import AREAS
 from .documents import check_picture, extract_document, is_picture
 from .pictures import marker
 from .senses import soil_history, soil_summary
+from .sources import SourceError
 
 WEB_DIR = Path(__file__).with_name("web")
 STATIC = {"style.css": "text/css; charset=utf-8", "app.js": "application/javascript; charset=utf-8"}
@@ -64,7 +70,7 @@ class App:
         keep = ("name", "variety", "born", "personality", "voice", "why_this_plant", "likes", "fears", "first_words")
         changeable = ("mood", "interests", "goals", "voice_notes")
         grown = ("personality", "voice", "likes", "fears")  # what their nightly reflection can update
-        return {**{k: p.get(k, "") for k in keep},
+        return {**{k: p.get(k, "") for k in keep}, "loves": self.mem.love_names(),
                 "now": {k: p.get(k, "") for k in changeable},
                 "at_birth": {k: born.get(k, "") for k in changeable + grown}}
 
@@ -81,6 +87,7 @@ class App:
             "last_brain_error": self.router.last_error,
             "soil": soil_summary(self.mem.dir),
             "feelings": self.agent.feelings.summary(),
+            "desk_waiting": self.agent.desk.waiting_count(),
             **sched,
         }
 
@@ -186,11 +193,18 @@ def make_handler(app: App):
                 items = app.mem.library_items()
                 for item in items:  # their own notes on each, for their human to read
                     item["notes"] = app.mem.read_notes(item["id"])[:12000]
-                return self._json(200, {"items": items})
+                requests = sorted(app.mem.book_requests(), key=lambda r: (r.get("status") != "waiting",
+                                                                          r.get("asked", "")))
+                return self._json(200, {"items": items, "requests": requests[:30],
+                                        "approval": book_approval()})
             if path == "/api/wikipedia":
-                return self._json(200, {"articles": app.mem.wiki_shelf()})
+                return self._json(200, {"articles": app.mem.wiki_shelf(), "window": app.agent.window_today(),
+                                        "wikisource": app.mem.source_shelf()})
+            if path == "/api/interests":
+                return self._json(200, app.mem.interests.page())
             if path == "/api/soil":
-                return self._json(200, {"readings": soil_history(app.mem.dir), "now": soil_summary(app.mem.dir)})
+                return self._json(200, {"readings": soil_history(app.mem.dir), "now": soil_summary(app.mem.dir),
+                                        "weather": app.agent.weather.summary()})
             if path == "/api/projects":
                 return self._json(200, app.mem.projects())
             if path == "/api/art":
@@ -203,15 +217,26 @@ def make_handler(app: App):
                                         "sets": {k: v[0] for k, v in WORKSHOP_SETS.items()},
                                         "style_notes": studio.style_notes(), "style_versions": studio.style_versions(),
                                         "lessons": studio.lessons(),
+                                        "looked": [{k: v for k, v in a.items() if k != "image"}
+                                                   for a in list(app.mem.art_looks().values())[::-1][:40]],
                                         "techniques": [{"name": t["name"], "description": t.get("description", ""),
                                                         "uses": t.get("uses", 0), "ratings": t.get("ratings", [])}
                                                        for t in studio.techniques().values()]})
-            m = re.match(r"^/api/art/([a-z0-9-]{1,80})(/thumb)?\.png$", path)
+            m = re.match(r"^/api/art/([a-z0-9-]{1,80})(/thumb|/after)?\.png$", path)
             if m:
-                found = app.agent.studio.image_path(m.group(1), thumb=bool(m.group(2)))
+                found = app.agent.studio.image_path(m.group(1), thumb=m.group(2) == "/thumb",
+                                                    after=m.group(2) == "/after")
                 if found is None:
                     return self._json(404, {"message": "That drawing isn't here any more."})
                 return self._send(200, found.read_bytes(), "image/png")
+            if path == "/api/blog":
+                return self._json(200, app.agent.desk.summary())
+            m = re.match(r"^/api/blog/([a-z0-9-]{1,80})$", path)
+            if m:
+                try:
+                    return self._json(200, app.agent.desk.detail(m.group(1)))
+                except DeskError as e:
+                    return self._json(e.code, {"message": str(e)})
             if path == "/api/settings":
                 out = settings.current()
                 out["drawing"] = {"available": art.available(), **settings.DRAWING}
@@ -228,6 +253,69 @@ def make_handler(app: App):
                 events = app.mem.activity(since, 200)
                 return self._json(200, {"events": events, "last_id": events[-1]["id"] if events else since})
             return self._json(404, {"message": "Not found."})
+
+        def _blog(self, data: dict) -> None:
+            """Their human's review of a post on the writing desk. Publish, Update and Unpublish are the only things
+            that reach the internet, and they don't hold the brain's lock, so a slow connection never blocks a chat."""
+            desk = app.agent.desk
+            post_id, action = str(data.get("id", "")), str(data.get("action", ""))
+            if not re.match(r"^[a-z0-9-]{1,80}$", post_id):
+                return self._json(400, {"message": "That isn't a post on the writing desk."})
+            said = {"note_add": "Note added", "note_edit": "Note saved", "note_delete": "Note deleted",
+                    "ask": "Asked for changes", "approve": "Approved", "unapprove": "Took back approval",
+                    "edit": "Saved", "drawing": "Drawings changed", "aside": "Set aside", "back": "Brought back",
+                    "remove": "Removed", "publish": "Published", "unpublish": "Unpublished"}
+            if action not in said:
+                return self._json(400, {"message": "That isn't something the writing desk can do."})
+            try:
+                if action in ("publish", "unpublish"):
+                    with desk.publishing:
+                        word = desk.publish(post_id) if action == "publish" else desk.unpublish(post_id)
+                    if word == "Update":
+                        said["publish"] = "Updated"
+                else:
+                    with app.lock:
+                        if action == "note_add":
+                            para = data.get("para")
+                            desk.add_note(post_id, para, data.get("text", ""))
+                        elif action == "note_edit":
+                            desk.edit_note(post_id, str(data.get("note", "")), data.get("text", ""))
+                        elif action == "note_delete":
+                            desk.delete_note(post_id, str(data.get("note", "")))
+                        elif action == "ask":
+                            desk.ask_changes(post_id)
+                        elif action == "approve":
+                            desk.approve(post_id)
+                        elif action == "unapprove":
+                            desk.unapprove(post_id)
+                        elif action == "edit":
+                            desk.edit(post_id, str(data.get("text", "")))
+                        elif action == "drawing":
+                            n = data.get("n", -1)
+                            desk.change_drawings(post_id, str(data.get("op", "")), str(data.get("art", "")).lower(),
+                                                 n if isinstance(n, int) else -1)
+                        elif action == "aside":
+                            desk.set_aside(post_id)
+                        elif action == "back":
+                            desk.bring_back(post_id)
+                        elif action == "remove":
+                            desk.remove(post_id)
+                            return self._json(200, {"toast": said[action], "desk": desk.summary()})
+            except DeskError as e:
+                return self._json(e.code, {"message": str(e)})
+            except PublishError as e:
+                app.mem.log("error", f"The blog couldn't be changed: {e}")
+                return self._json(502, {"message": f"Nothing was changed. {e}"})
+            except (ValueError, OSError) as e:
+                return self._json(500, {"message": f"Nothing was changed: {e}"})
+            except Exception as e:  # anything else (a drawing that wouldn't copy, a bug): say so, don't just stop
+                if action not in ("publish", "unpublish"):
+                    raise
+                traceback.print_exc()  # the details go to the terminal or the service's log, never to the page
+                app.mem.log("error", f"The blog couldn't be changed: {type(e).__name__}: {str(e)[:200]}")
+                return self._json(500, {"message": "Nothing was changed. Something went wrong while getting the post "
+                                                   "ready. The details are in the Activity tab."})
+            return self._json(200, {"toast": said[action], "post": desk.detail(post_id), "desk": desk.summary()})
 
         # ------------------------------------------------------------ POST
         def do_POST(self) -> None:
@@ -352,6 +440,35 @@ def make_handler(app: App):
                                             "you can open it yourself too.")
                 return self._json(200, {"ok": True})
 
+            if path == "/api/books":  # their human answers their request for a book from Project Gutenberg
+                try:
+                    book_id = int(data.get("id"))
+                except (TypeError, ValueError):
+                    return self._json(400, {"message": "That isn't a book request."})
+                answer = data.get("answer")
+                if answer not in ("yes", "not_now"):
+                    return self._json(400, {"message": "The answer must be yes or not_now."})
+                req = app.mem.book_request(book_id)
+                if not req or req.get("status") != "waiting":
+                    return self._json(404, {"message": "That request has already been answered."})
+                if answer == "not_now":
+                    with app.lock:
+                        app.mem.answer_book_request(book_id, "declined")
+                        app.mem.log("book_request", f"You said not now to a book: {req['title']}")
+                        app.agent.feelings.tell(f"your human said not now to the book \"{req['title']}\". Nothing's "
+                                                "wrong; it just isn't for now.")
+                    return self._json(200, {"requests": app.mem.book_requests()})
+                book = {"id": book_id, "title": req["title"], "author": req.get("author", "")}
+                try:  # not under app.lock, so a slow download never holds up a chat (the library has its own lock)
+                    entry = app.agent.fetch_book(book)
+                except (SourceError, ValueError) as e:
+                    return self._json(502, {"message": f"The book couldn't be fetched: {e} Try again later."})
+                with app.lock:
+                    app.mem.answer_book_request(book_id, "added", entry["id"])
+                    app.agent.feelings.tell(f"your human said yes to the book you asked for: \"{entry['title']}\" is "
+                                            f"on your shelf as {entry['id']}, to open whenever you like.")
+                return self._json(200, {"requests": app.mem.book_requests(), "document": entry})
+
             if path == "/api/library/remove":
                 doc_id = str(data.get("id", "")).strip().lower()
                 entry = next((e for e in app.mem.library_items() if e["id"] == doc_id), None)
@@ -364,18 +481,41 @@ def make_handler(app: App):
                                             "It was a spare or an old copy; nothing is wrong.")
                 return self._json(200, {"items": app.mem.library_items()})
 
+            if path == "/api/interests/sort":
+                key, area = data.get("key"), data.get("area")
+                if not isinstance(key, str) or not isinstance(area, str) or area not in AREAS:
+                    return self._json(400, {"message": "Choose one of the areas on their map."})
+                with app.lock:
+                    item = next((i for k, i in app.mem.interests.load()["items"].items() if k == key), None)
+                    if not item:
+                        return self._json(404, {"message": "That isn't on their map any more."})
+                    if item.get("area") != area:
+                        app.mem.interests.place(key, area, "human")
+                        app.mem.log("sort", f"Your human moved {item['label']} to {area} on their map")
+                        app.agent.feelings.tell(f"your human moved \"{item['label']}\" to {area} on your map.")
+                return self._json(200, app.mem.interests.page())
+
             if path == "/api/projects":
                 key, action = str(data.get("key", "")), data.get("action")
-                if action not in ("pause", "resume"):
-                    return self._json(400, {"message": "Action must be pause or resume."})
+                if action not in ("pause", "resume", "love"):
+                    return self._json(400, {"message": "Action must be pause, resume or love."})
                 with app.lock:
+                    if action == "love":
+                        project = app.mem.set_project_love(key)
+                        if not project:
+                            return self._json(404, {"message": "That project isn't there, or it's finished."})
+                        app.mem.log("project", f"Your human kept {project['name']} as a long-standing love")
+                        app.agent.feelings.tell(f"your human kept your project \"{project['name']}\" as a "
+                                                "long-standing love: still yours, with nothing asking for your hours. "
+                                                "A note on it wakes it whenever you like.")
+                        return self._json(200, app.mem.projects())
                     project = app.mem.set_project_pause(key, action == "pause")
                     if not project:
                         return self._json(404, {"message": "That project isn't there, or it's finished."})
                     if action == "pause":
-                        app.mem.log("project", f"Your human paused {project['name']} for two weeks")
-                        app.agent.feelings.tell(f"your human paused your project \"{project['name']}\" for two weeks, "
-                                                "so it can rest. You'll be asked about it when the time is up.")
+                        app.mem.log("project", f"Your human rested {project['name']} for two weeks")
+                        app.agent.feelings.tell(f"your human rested your project \"{project['name']}\" for two weeks. "
+                                                "You'll be asked about it when the time is up.")
                     else:
                         app.mem.log("project", f"Your human picked {project['name']} up again")
                         app.agent.feelings.tell(f"your human picked your project \"{project['name']}\" up again.")
@@ -471,6 +611,9 @@ def make_handler(app: App):
                 if out is not None:
                     return self._json(200, {"message": out})
                 return None
+
+            if path == "/api/blog":
+                return self._blog(data)
 
             if path == "/api/wishes":
                 wid, status = str(data.get("id", "")), data.get("status")

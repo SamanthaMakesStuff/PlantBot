@@ -25,6 +25,7 @@ def build(call_budget=0):
     mem = Memory(tmp)
     router = BrainRouter(MockBrain(), None, Usage(tmp / "usage.json"), call_budget, 0)
     agent = PlantAgent(router, mem)
+    agent.window.extras = None  # tests never reach the internet
     agent.birth()
     app = App(agent, mem, router, PASSWORD)
     app.scheduler = Scheduler(app, think_every_min=60, awake_start=8, awake_end=22)

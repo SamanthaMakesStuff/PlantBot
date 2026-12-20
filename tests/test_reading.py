@@ -251,7 +251,7 @@ class WikipediaPageTests(unittest.TestCase):
             self.assertNotIn("== References ==", text)  # reference lists are still left out
             self.assertEqual(len(wikipedia._PICTURES[title]), 2)
             self.assertTrue(all(host == wikipedia.HOST for _, host in self.asked))
-            self.page = None  # the page can't be read: they still gets Wikipedia's plain text
+            self.page = None  # the page can't be read: they still get Wikipedia's plain text
             self.assertEqual(wikipedia.lookup("pilea")[2], "Pilea peperomioides is a plant.\n\n== Description ==\nIt grows.")
             self.page = "<p>tiny</p>"  # a page that came back nearly empty isn't trusted either
             self.assertNotIn("tiny", wikipedia.lookup("pilea")[2])
@@ -538,7 +538,10 @@ class OnTheWebTests(unittest.TestCase):
 
     def test_soil_wikipedia_and_library(self):
         self.c.login()
-        self.assertEqual(self.c.call("GET", "/api/soil")[1], {"readings": [], "now": None})
+        soil = self.c.call("GET", "/api/soil")[1]
+        self.assertEqual((soil["readings"], soil["now"]), ([], None))
+        self.assertFalse(soil["weather"]["on"])
+        self.assertEqual(soil["weather"]["credit"], "Weather data by Open-Meteo.com (CC BY 4.0)")
         now = time.time()
         write_reading(self.app.mem.dir, now, moisture=44)
         self.app.scheduler.tick(ts=now)

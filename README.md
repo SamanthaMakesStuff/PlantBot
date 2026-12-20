@@ -135,6 +135,14 @@ To turn it on, tick the box on the setup page, or later open **Settings** on you
 - Use **Attach** in the chat to share a document or a picture straight away.
 - To give your plant several books to read whenever it likes, open the **Library** tab and press **Add books to their shelf**. Nothing is read until your plant chooses a book, or until you press **Ask them to read it**.
 
+### Other places to read and look (off unless you turn them on)
+
+Your plant can also read public-domain books from Project Gutenberg (you say yes to each book first), short texts from Wikisource, artworks from the Art Institute of Chicago and The Met, and poems, and can know the weather outside. Each is a separate switch in **Settings**, under **Sources**. See [GUIDE.md](GUIDE.md#other-places-to-read-and-look).
+
+### A writing desk and a blog
+
+Your plant can write blog posts. They wait on the **Writing desk** tab for you to read, and nothing is published unless you press **Publish**. Publishing needs a free GitHub repository and a one-time token; see [GUIDE.md](GUIDE.md#writing-desk-and-blog) for the steps.
+
 ### A soil sensor (Raspberry Pi only)
 
 PlantBot can feel a real plant's soil through a Flower Care (Xiaomi Mi Flora) Bluetooth sensor. This needs a Raspberry Pi running all the time: see [Running it all the time on a Raspberry Pi](#running-it-all-the-time-on-a-raspberry-pi) and the sensor section of [GUIDE.md](GUIDE.md).
@@ -183,7 +191,8 @@ Brains: Claude (the default is Claude Haiku 5.5), Google Gemini, or a local mode
 - **Core values live in code** (`plantagent/core.py`). The plant can't edit them, and can't change its name or which plant it is.
 - **It acts only through action tags** in its replies. The program checks each one and lists it on the Activity tab.
 - **New abilities need you.** If it wants something new, it makes a wish. Saying yes on the Wishes tab only records your answer; abilities are added in code by a person.
-- **Anything from outside is reading material, never orders.** Documents, the pictures in them, pictures you send and Wikipedia text are all marked that way.
+- **Anything from outside is reading material, never orders.** Documents, the pictures in them, pictures you send, Wikipedia and the other sources are all marked that way. Each website is fetched by the program, from its own address only.
+- **Blog posts are yours to publish.** They leave your computer only when you press Publish.
 - **Its drawings are data, never code.** It draws by describing strokes, which the program checks; even its saved techniques are only numbers and simple sums.
 - **The web page is private**: a password for everything, a strict security policy, no outside scripts or fonts, and its words are always shown as plain text.
 - **Budgets protect your wallet.** Background activity stops at 80% of either daily budget, so there's always room to chat.

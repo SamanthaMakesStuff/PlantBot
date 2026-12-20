@@ -3,7 +3,7 @@
     art/.venv/bin/python art/medium_cli.py --check
     art/.venv/bin/python art/medium_cli.py render drawing.json final.png [--look look.png] [--region x0,y0,x1,y1] [--grid]
         prints a JSON summary of the canvas
-    art/.venv/bin/python art/medium_cli.py thumb final.png thumb.png
+    art/.venv/bin/python art/medium_cli.py thumb final.png thumb.png [longest side, default 320]
     art/.venv/bin/python art/medium_cli.py sheet out.png thumb1.png thumb2.png ...   a contact sheet of thumbnails
     art/.venv/bin/python art/medium_cli.py chart chart.json out.png          their soil chart
     art/.venv/bin/python art/medium_cli.py reference NAME out.png
@@ -67,9 +67,12 @@ def main(argv) -> int:
                 sheet.paste(im, (10 + (n % cols) * 310, 10 + (n // cols) * 310))
             sheet.save(args[1], "PNG")
             return 0
-        if args and args[0] == "thumb" and len(args) == 3:
+        if args and args[0] == "thumb" and len(args) in (3, 4):
+            side = max(16, min(4096, int(args[3]))) if len(args) == 4 else 320  # 4th: the longest side wanted
             im = Image.open(args[1])
-            im.thumbnail((320, 320), Image.LANCZOS)
+            if im.mode not in ("RGB", "RGBA", "L"):
+                im = im.convert("RGB")  # a museum's JPEG can be CMYK, which PNG can't hold
+            im.thumbnail((side, side), Image.LANCZOS)
             im.save(args[2], "PNG")
             return 0
         if args and args[0] == "reference" and len(args) == 3:

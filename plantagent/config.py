@@ -36,6 +36,7 @@ class Config:
         self.anthropic_key = g("ANTHROPIC_API_KEY", "")
         self.anthropic_model = g("ANTHROPIC_MODEL", "claude-haiku-5-5")
         self.anthropic_effort = g("ANTHROPIC_EFFORT", "").lower()
+        self.art_model = g("ART_MODEL", "").strip()  # a Claude model for drawing only; empty = the same as chat
         self.gemini_key = g("GEMINI_API_KEY", "")
         self.gemini_model = g("GEMINI_MODEL", "gemini-3.1-flash-lite")
         self.gemini_thinking = g("GEMINI_THINKING", "").lower()

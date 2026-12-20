@@ -277,6 +277,23 @@ class PlantFeelsTests(unittest.TestCase):
             self.assertEqual(looked.call_count, 2)
             self.assertIn("the Wikipedia article Xylem is resting", self.brain.calls[-1][1][-1]["content"])
             self.assertEqual(len(self.mem._wiki_reads()["Xylem"]), 1)  # it didn't count as reading it again
+            told = self.brain.calls[-1][1][-1]["content"]
+            self.assertIn('no separate Wikipedia article called "cohesion-tension theory"', told)
+
+    def test_asking_again_for_what_is_resting_in_the_same_moment_ends_the_looking(self):
+        """12 Dec: told Xylem was resting, they asked for cohesion-tension (which opens Xylem) in every follow-up,
+        three brain calls an hour all day."""
+        with mock.patch.object(wikipedia, "lookup", return_value=self.xylem) as looked:
+            self.brain.replies = ["[[wiki: Xylem]]", "ok"]
+            self.agent.think()
+            calls = len(self.brain.calls)
+            self.brain.replies = ["[[wiki: cohesion-tension theory]]", "[[wiki: Cohesion-tension theory]] again",
+                                  "and again", "never reached"]
+            self.agent.think()
+            self.assertEqual(len(self.brain.calls) - calls, 2)  # their thought, then one follow-up, and no more
+            self.assertEqual(looked.call_count, 2)
+            wanted = [e for e in self.mem.activity(0, 500) if e["text"].startswith("Wanted to open")]
+            self.assertEqual(len(wanted), 1)
 
     def test_her_human_can_always_ask_her_to_look_again(self):
         with mock.patch.object(wikipedia, "lookup", return_value=self.xylem) as looked:
@@ -301,7 +318,7 @@ class PlantFeelsTests(unittest.TestCase):
             self.brain.replies = ["[[wiki: Xylem]]", "ok"]
             self.agent.think()
             self.assertEqual(self.f.s["mood"], mood - 10)
-            self.assertTrue(any("went back over the same ground (Wikipedia: Xylem)" in e["text"]
+            self.assertTrue(any("came back to something familiar (Wikipedia: Xylem)" in e["text"]
                                 for e in self.mem.activity(0, 500) if e["kind"] == "feelings"))
 
     def test_a_repeated_wish_is_not_added_and_she_is_told(self):
@@ -337,7 +354,7 @@ class PlantFeelsTests(unittest.TestCase):
         projects = self.mem.projects()["projects"]
         self.assertEqual(len(projects), 1)
         self.assertEqual(len(projects[0]["notes"]), 2)
-        self.assertIn("- Light journal (started", "".join(self.agent._system_layers()))
+        self.assertIn("- Light journal (budding; started", "".join(self.agent._system_layers()))
         mood = self.f.s["mood"]
         self.brain.replies = ["[[project: Light journal = The bright patch reached my pot by mid morning again.]]"]
         self.agent.think()

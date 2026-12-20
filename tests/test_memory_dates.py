@@ -108,11 +108,11 @@ class PausingTests(unittest.TestCase):
         notes = self.agent.apply_actions([("project", "How water moves through a plant = pausing, I keep circling")])
         p = self.mem.projects()["projects"][0]
         self.assertEqual(p["status"], "paused")
-        self.assertTrue(notes[0].startswith("paused a project"))
+        self.assertTrue(notes[0].startswith("rested a project"))
         until = datetime.strptime(p["paused_until"], "%Y-%m-%d %H:%M")
         self.assertAlmostEqual((until - datetime.now()).total_seconds(), 14 * 86400, delta=120)
         self.assertEqual(self.mem.project_lines(), "")
-        self.assertIn("paused until", self.mem.paused_lines())
+        self.assertIn("resting until", self.mem.paused_lines())
         self.assertNotIn("ago", self.mem.paused_lines())
         self.agent.apply_actions([("project", "How water moves through a plant = back to it")])
         self.assertEqual(self.mem.projects()["projects"][0]["status"], "going")
@@ -134,7 +134,7 @@ class PausingTests(unittest.TestCase):
         self.brain.replies = ["[[diary: resting]]"]
         self.agent.think()
         sent = json.dumps(self.brain.calls[-1][1][-1]["content"])
-        self.assertIn("your pause on the project", sent)
+        self.assertIn("the rest on your project", sent)
         self.assertRegex(sent, r"ended on \w{3} \d{1,2} \w{3}")
 
     def test_reading_about_a_paused_projects_subject_picks_it_up(self):

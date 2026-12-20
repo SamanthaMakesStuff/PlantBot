@@ -83,9 +83,9 @@
         <button role="tab" id="grp-activity" data-group="activity" aria-selected="true">Activity</button>
         <button role="tab" id="grp-mind" data-group="mind" aria-selected="false">Their mind</button>
         <button role="tab" id="grp-reading" data-group="reading" aria-selected="false">Reading</button>
-        <button role="tab" id="grp-making" data-group="making" aria-selected="false">Making</button>
+        <button role="tab" id="grp-making" data-group="making" aria-selected="false">Making<span id="desk-dot" class="dot" hidden><span class="sr"> (a post is waiting for you)</span></span></button>
         <button role="tab" id="grp-wishes" data-group="wishes" aria-selected="false">Wishes <span id="wish-count" class="badge" hidden>0</span></button>
-        <button role="tab" id="grp-soil" data-group="soil" aria-selected="false">Soil</button>
+        <button role="tab" id="grp-soil" data-group="soil" aria-selected="false">Soil and weather</button>
         <button role="tab" id="grp-settings" data-group="settings" aria-selected="false">Settings</button>
       </div>
       <div class="tabs" id="subtabs" role="tablist" aria-label="Pages" hidden>
@@ -93,13 +93,15 @@
         <button role="tab" id="tab-diary" data-tab="diary" aria-selected="false" aria-controls="panel-diary">Diary</button>
         <button role="tab" id="tab-memory" data-tab="memory" aria-selected="false" aria-controls="panel-memory">Memory</button>
         <button role="tab" id="tab-notebook" data-tab="notebook" aria-selected="false" aria-controls="panel-notebook">Notebook</button>
+        <button role="tab" id="tab-interests" data-tab="interests" aria-selected="false" aria-controls="panel-interests">Interests</button>
         <button role="tab" id="tab-about" data-tab="about" aria-selected="false" aria-controls="panel-about">About</button>
         <button role="tab" id="tab-library" data-tab="library" aria-selected="false" aria-controls="panel-library">Library</button>
         <button role="tab" id="tab-wikipedia" data-tab="wikipedia" aria-selected="false" aria-controls="panel-wikipedia">Wikipedia</button>
         <button role="tab" id="tab-art" data-tab="art" aria-selected="false" aria-controls="panel-art">Art</button>
         <button role="tab" id="tab-projects" data-tab="projects" aria-selected="false" aria-controls="panel-projects">Projects</button>
+        <button role="tab" id="tab-desk" data-tab="desk" aria-selected="false" aria-controls="panel-desk">Writing desk</button>
         <button role="tab" id="tab-wishes" data-tab="wishes" aria-selected="false" aria-controls="panel-wishes">Wishes</button>
-        <button role="tab" id="tab-soil" data-tab="soil" aria-selected="false" aria-controls="panel-soil">Soil</button>
+        <button role="tab" id="tab-soil" data-tab="soil" aria-selected="false" aria-controls="panel-soil">Soil and weather</button>
         <button role="tab" id="tab-settings" data-tab="settings" aria-selected="false" aria-controls="panel-settings">Settings</button>
       </div>
       <div class="panels">
@@ -108,11 +110,13 @@
         <div id="panel-memory" role="tabpanel" aria-labelledby="tab-memory" hidden></div>
         <div id="panel-wishes" role="tabpanel" aria-labelledby="tab-wishes" hidden></div>
         <div id="panel-projects" role="tabpanel" aria-labelledby="tab-projects" hidden></div>
+        <div id="panel-desk" role="tabpanel" aria-labelledby="tab-desk" hidden></div>
         <div id="panel-art" role="tabpanel" aria-labelledby="tab-art" hidden></div>
         <div id="panel-library" role="tabpanel" aria-labelledby="tab-library" hidden></div>
         <div id="panel-wikipedia" role="tabpanel" aria-labelledby="tab-wikipedia" hidden></div>
         <div id="panel-soil" role="tabpanel" aria-labelledby="tab-soil" hidden></div>
         <div id="panel-notebook" role="tabpanel" aria-labelledby="tab-notebook" hidden></div>
+        <div id="panel-interests" role="tabpanel" aria-labelledby="tab-interests" hidden></div>
         <div id="panel-about" role="tabpanel" aria-labelledby="tab-about" hidden></div>
         <div id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
           <div id="settings-body"></div>

@@ -98,6 +98,14 @@ class Scheduler:
         studio = self.app.agent.studio
         return studio.due() and studio.available()
 
+    def blog_due(self, now: datetime | None = None, ts: float | None = None) -> bool:
+        """A post to write or revise at their writing desk, if now is a good time: the same rules as a drawing round."""
+        now = now or datetime.now()
+        ts = time.time() if ts is None else ts
+        if ts < self.retry_after or self.is_night(now) or ts - self.app.last_chat < 120 or not self.room_left():
+            return False
+        return self.app.agent.desk.due()
+
     def tick(self, now: datetime | None = None, ts: float | None = None):
         now = now or datetime.now()
         ts = time.time() if ts is None else ts
@@ -105,16 +113,23 @@ class Scheduler:
             notice_senses(self.app.mem.dir, self.app.mem.log, ts)  # soil changes go to the activity feed
         except Exception as e:
             self.app.mem.log("error", f"Couldn't read the sensor file: {e}")
+        try:  # the weather outside, at most once an hour, with no brain call (only when it's on)
+            self.app.agent.weather.refresh(ts)
+        except Exception as e:
+            self.app.mem.log("error", f"Couldn't check the weather: {e}")
         feelings = self.app.agent.feelings
         feelings.tick(ts, asleep=self.is_night(now))  # their mood settling, their curiosity getting hungry, the light
         action = self.due(now, ts)
         look = None if action else self.pictures_due(ts)
         draw = False if action or look else self.art_due(now, ts)
-        job = None if action or look or draw else self.notes_due(ts)
+        write = False if action or look or draw else self.blog_due(now, ts)
+        job = None if action or look or draw or write else self.notes_due(ts)
         if look:
             action = "look at pictures"
         elif draw:
             action = "draw"
+        elif write:
+            action = "write"
         elif job:
             action = "make notes"
         if not action:
@@ -132,15 +147,21 @@ class Scheduler:
                     self.app.agent.look_at_pictures(*look)
                 elif draw:
                     self.app.agent.studio.step()
+                elif write:
+                    self.app.agent.desk.step()
                 elif job:
                     self.app.agent.make_notes(*job)
                 elif action == "think":
+                    try:  # the day's window from Wikipedia, fetched once a day with no brain call
+                        self.app.agent.prepare_window()
+                    except Exception as e:  # no window today, and nothing said to them about it
+                        self.app.mem.log("error", f"Couldn't fetch today's window: {e}")
                     self.app.agent.think()
                     self.state["last_think"] = ts
                 else:
                     self.app.agent.sleep()
                     self.state["last_sleep_key"] = self.sleep_key(now)
-            except (BrainError, BudgetExceeded) as e:
+            except (BrainError, BudgetExceeded, ValueError) as e:
                 self.app.mem.log("error", f"Couldn't {action}: {e}")
                 self.retry_after = ts + 3600
                 if action == "think":
