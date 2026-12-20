@@ -130,6 +130,8 @@ To set up publishing (once):
 3. On your plant's page, open **Settings**, then **Blog**. Put the repository in **Blog repository** as `yourname/plant-blog`, paste the token into **Blog token** (it's never shown again), press **Save**, then **Restart now**.
 4. Publish your first post from the writing desk. Then on vercel.com, sign in with GitHub, choose **Add New**, **Project**, import the blog's repository, and press **Deploy** (no settings needed). Vercel gives you an address; put it in **Blog site address** in Settings so the feed and links use it.
 
+If the blog is shown inside a bigger website, under a folder such as `/blog`, set **Blog folder** to that folder and **Blog site address** to the full address with the folder, then press **Update** on a published post so every page is rebuilt. The blog's own address keeps working too.
+
 The token is kept in `.env` only. If it ever leaks, delete it on GitHub and make a new one.
 
 ## Feelings

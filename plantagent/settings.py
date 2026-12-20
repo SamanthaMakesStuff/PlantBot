@@ -104,6 +104,9 @@ FIELDS = {
     "BLOG_SITE_URL": ("blog", "Blog site address", "text",
                       (r"https://[A-Za-z0-9.-]{1,253}(/[A-Za-z0-9._~/-]*)?", 300, "https://plant-blog.vercel.app"), "",
                       "The address Vercel gives you. Used for links and the feed."),
+    "BLOG_BASE_PATH": ("blog", "Blog folder", "text", (r"/[a-z0-9-]{1,40}", 41, "/blog"), "",
+                       "Only if the blog is shown inside a bigger website, under a folder like /blog. Leave "
+                       "empty when the blog has its own address."),
     # phone
     "NTFY_TOPIC": ("phone", "ntfy topic", "secret", None, "",
                    "A long, hard-to-guess name you also subscribe to in the ntfy app. Only a fixed sentence is sent."),

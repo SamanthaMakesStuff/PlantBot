@@ -539,6 +539,55 @@ class SiteTests(unittest.TestCase):
         self.assertIn("https://blog.example/posts/first/", feed)
         self.assertEqual(feed.count("<entry>"), 2)
 
+    def test_site_under_a_folder(self):
+        """With a base path, every link starts with it, the files stay at the top, and vercel.json maps the folder
+        back to them, so the blog works inside a bigger site and on its own address."""
+        posts = [{"slug": "first", "title": "First", "published": "2026-12-10 09:00",
+                  "body": "Words.\n\n[drawing: leaf | A leaf]", "sources": [], "titles": {"leaf": "Leaf"}}]
+        files = blogsite.site_files(posts, lambda i: png(), base_path="/penny")
+        for path in ("index.html", "posts/first/index.html", "about/index.html", "feed.xml", "images/first-1.png"):
+            self.assertIn(path, files)
+        self.assertFalse(any(path.startswith("penny/") for path in files))
+        for path in ("index.html", "posts/first/index.html", "about/index.html"):
+            html = files[path].decode()
+            links = re.findall(r'(?:href|src)="([^"]+)"', html)
+            self.assertTrue(links)
+            for link in links:
+                self.assertTrue(link.startswith("/penny/"), (path, link))
+        self.assertIn('src="/penny/images/first-1.png"', files["posts/first/index.html"].decode())
+        self.assertIn('href="/penny/posts/first/"', files["index.html"].decode())
+        self.assertEqual(json.loads(files["vercel.json"]), {"cleanUrls": True, "rewrites": [
+            {"source": "/penny", "destination": "/"}, {"source": "/penny/:path*", "destination": "/:path*"}]})
+        feed = files["feed.xml"].decode()
+        self.assertIn("/penny/posts/first/", feed)
+        with_url = blogsite.site_files(posts, lambda i: png(), site_url="https://plantbot.example/penny",
+                                       base_path="/penny")["feed.xml"].decode()
+        self.assertIn("https://plantbot.example/penny/posts/first/", with_url)
+        self.assertIn("https://plantbot.example/penny/images/first-1.png", with_url)
+        self.assertNotIn("/penny/penny/", with_url)
+
+    def test_a_bad_base_path_is_ignored(self):
+        posts = [{"slug": "a", "title": "A", "published": "2026-12-19 10:00", "body": "x"}]
+        for bad in ("penny", "/Penny", "/a/b", "//evil.example", "/x\"y", "/" + "a" * 41):
+            files = blogsite.site_files(posts, lambda i: None, base_path=bad)
+            self.assertEqual(json.loads(files["vercel.json"]), {"cleanUrls": True}, bad)
+            self.assertIn('href="/about/"', files["index.html"].decode(), bad)
+        with mock.patch.dict(os.environ, {"BLOG_BASE_PATH": "/penny/"}):
+            self.assertEqual(blog.base_path(), "/penny")
+        with mock.patch.dict(os.environ, {"BLOG_BASE_PATH": "https://evil.example"}):
+            self.assertEqual(blog.base_path(), "")
+
+    def test_the_blog_folder_setting_is_checked(self):
+        from plantagent import settings
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / ".env"
+            path.write_text("")
+            for good in ("/penny", ""):
+                settings.write({"BLOG_BASE_PATH": good}, path)
+            for bad in ("penny", "/Penny", "/a/b", "//evil.example"):
+                with self.assertRaises(settings.SettingsError):
+                    settings.write({"BLOG_BASE_PATH": bad}, path)
+
     def test_no_tracking_or_scripts(self):
         files = blogsite.site_files([{"slug": "a", "title": "A", "published": "2026-12-19 10:00", "body": "x"}],
                                     lambda i: None)
