@@ -61,7 +61,7 @@ art/                        the drawing medium in its own venv (numpy + Pillow; 
 sensors/                    flowercare.py (Bluetooth soil sensor reader, own venv with bleak) and setup.sh
 tests/                      unittest suites
 GUIDE.md                    user guide to every feature
-site/                       the project homepage (static HTML, CSS and a little JS, own fonts, vercel.json); not used by the program
+(The project homepage is in its own repository, SamanthaMakesStuff/plantbot-site.)
 ```
 
 Data lives in `data/` (never committed): `persona.json`, `persona_baseline.json`, `memory.md`, `memory_archive.md`, `notebook.md`, `wikipedia_read.json`, `diary.md`, `wishes.md`, `wishes_status.json`, `chat_log.jsonl`, `activity.jsonl`, `usage.json`, `schedule.json`, `library/`, `backups/`, `feelings.json`, `projects.json`, `wikipedia_notes.json`, `interests.json`, `window.json`, `weather.json`, `wikisource.json`, `book_requests.json`, `art_looks.json`, `blog/`, and with the optional extras `sensors.json`, `soil_history.jsonl`, `sensor_calibration.json`, `senses_state.json` and `art/` (the sketchbook).
