@@ -553,16 +553,18 @@ class SiteTests(unittest.TestCase):
             links = re.findall(r'(?:href|src)="([^"]+)"', html)
             self.assertTrue(links)
             for link in links:
-                self.assertTrue(link.startswith("/penny/"), (path, link))
+                self.assertTrue(link == "/penny" or link.startswith("/penny/"), (path, link))
+                self.assertFalse(link.endswith("/"), (path, link))  # Vercel can't rewrite /penny/x/ to x/index.html
         self.assertIn('src="/penny/images/first-1.png"', files["posts/first/index.html"].decode())
-        self.assertIn('href="/penny/posts/first/"', files["index.html"].decode())
-        self.assertEqual(json.loads(files["vercel.json"]), {"cleanUrls": True, "rewrites": [
+        self.assertIn('href="/penny/posts/first"', files["index.html"].decode())
+        self.assertIn('href="/penny"', files["index.html"].decode())
+        self.assertEqual(json.loads(files["vercel.json"]), {"cleanUrls": True, "trailingSlash": False, "rewrites": [
             {"source": "/penny", "destination": "/"}, {"source": "/penny/:path*", "destination": "/:path*"}]})
         feed = files["feed.xml"].decode()
-        self.assertIn("/penny/posts/first/", feed)
+        self.assertIn("/penny/posts/first<", feed.replace('"', "<"))
         with_url = blogsite.site_files(posts, lambda i: png(), site_url="https://plantbot.example/penny",
                                        base_path="/penny")["feed.xml"].decode()
-        self.assertIn("https://plantbot.example/penny/posts/first/", with_url)
+        self.assertIn('href="https://plantbot.example/penny/posts/first"', with_url)
         self.assertIn("https://plantbot.example/penny/images/first-1.png", with_url)
         self.assertNotIn("/penny/penny/", with_url)
 

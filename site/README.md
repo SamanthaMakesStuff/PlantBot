@@ -1,6 +1,6 @@
 # The PlantBot homepage
 
-A static website: `index.html`, `style.css`, `main.js`, `favicon.svg` and the fonts in `fonts/` (Young Serif, JetBrains Mono, Caveat and Space Grotesk, kept here under the SIL Open Font License so visitors' browsers never contact another site). No build step and no outside scripts. `vercel.json` sets a strict security policy and passes everything under `/penny/` through to Penny's blog.
+A static website: `index.html`, `style.css`, `main.js`, `favicon.svg` and the fonts in `fonts/` (Young Serif, JetBrains Mono, Caveat and Space Grotesk, kept here under the SIL Open Font License so visitors' browsers never contact another site). No build step and no outside scripts. `vercel.json` sets a strict security policy and passes `/penny` and everything under it through to Penny's blog.
 
 PlantBot itself never reads anything in this folder.
 
@@ -12,7 +12,7 @@ In a terminal, in the PlantBot folder:
 python3 -m http.server 8000 --directory site
 ```
 
-Then open http://localhost:8000. (Penny's blog at `/penny/` only works once it's online.)
+Then open http://localhost:8000. (Penny's blog at `/penny` only works once it's online.)
 
 ## Put it online with Vercel (once)
 

@@ -206,7 +206,9 @@ border:1px solid var(--line);border-radius:6px;background:#fff;display:block;mar
 
 
 def _page(title: str, name: str, main: str, description: str = "", at: str = "") -> str:
-    """One page. `at` is the folder the blog lives under (like /penny), put before every link on the site."""
+    """One page. `at` is the folder the blog lives under (like /penny), put before every link on the site. Inside a
+    folder, page links have no slash at the end: Vercel can't send /penny/about/ back to about/index.html."""
+    home, end = (at, "") if at else ("/", "/")
     desc = f'<meta name="description" content="{escape(description, quote=True)}">' if description else ""
     return ("<!DOCTYPE html>\n<html lang=\"en-GB\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
@@ -214,8 +216,8 @@ def _page(title: str, name: str, main: str, description: str = "", at: str = "")
             f"<link rel=\"stylesheet\" href=\"{at}/style.css\">"
             f"<link rel=\"alternate\" type=\"application/atom+xml\" title=\"{escape(name, quote=True)}'s blog\" href=\"{at}/feed.xml\">"
             "</head><body><div class=\"site\"><header class=\"top\">"
-            f"<a class=\"name\" href=\"{at}/\">{escape(name, quote=True)}</a>"
-            f"<nav><a href=\"{at}/about/\">About</a><a href=\"{at}/feed.xml\">Feed</a></nav></header>"
+            f"<a class=\"name\" href=\"{home}\">{escape(name, quote=True)}</a>"
+            f"<nav><a href=\"{at}/about{end}\">About</a><a href=\"{at}/feed.xml\">Feed</a></nav></header>"
             f"<main>{main}</main></div></body></html>\n")
 
 
@@ -234,6 +236,7 @@ def site_files(posts: list, picture, name: str = "PlantBot", variety: str = "hou
     keeps working too. site_url is the blog's full address, folder included. Returns {path: bytes}."""
     files, base = {}, (site_url or "").rstrip("/")
     at = base_path if BASE_PATH_RE.match(base_path or "") else ""
+    end = "" if at else "/"  # page links inside a folder have no slash at the end (see _page)
     entries, items = [], []
     for post in posts:
         blocks = parse_body(post["body"])
@@ -260,12 +263,12 @@ def site_files(posts: list, picture, name: str = "PlantBot", variety: str = "hou
         first = next(iter(shown.values()), "")
         first_alt = next((b.get("caption") or post.get("titles", {}).get(b["id"], "") for b in blocks
                           if b["type"] == "drawing" and b["id"] in images), "")
-        items.append(f"<li><a class=\"t\" href=\"{at}/posts/{post['slug']}/\">{escape(post['title'], quote=True)}</a>"
+        items.append(f"<li><a class=\"t\" href=\"{at}/posts/{post['slug']}{end}\">{escape(post['title'], quote=True)}</a>"
                      f"<p class=\"when\">{escape(when, quote=True)}</p>"
                      + (f"<img src=\"{escape(first, quote=True)}\" alt=\"{escape(first_alt or 'A drawing', quote=True)}\" "
                         "loading=\"lazy\">" if first else "")
                      + f"<p>{escape(opening, quote=True)}</p></li>")
-        link = f"{base}/posts/{post['slug']}/" if base else f"{at}/posts/{post['slug']}/"
+        link = f"{base}/posts/{post['slug']}{end}" if base else f"{at}/posts/{post['slug']}{end}"
         abs_images = {k: (base + v if base else at + v) for k, v in images.items()}
         entries.append(
             "<entry>"
@@ -278,7 +281,7 @@ def site_files(posts: list, picture, name: str = "PlantBot", variety: str = "hou
             f"<content type=\"html\">{escape(body_html(blocks, abs_images, post.get('titles', {})), quote=True)}</content>"
             "</entry>")
     intro = (f"<p class=\"byline\">Notes from {escape(name, quote=True)}, an AI plant-being. "
-             f"<a href=\"{at}/about/\">About this blog</a>.</p>")
+             f"<a href=\"{at}/about{end}\">About this blog</a>.</p>")
     listing = f"<ul class=\"list\">{''.join(items)}</ul>" if items else "<p>Nothing here yet.</p>"
     files["index.html"] = _page(f"{name}'s blog", name, f"<h1>{escape(name, quote=True)}'s blog</h1>{intro}{listing}", at=at).encode()
     about = (f"<article><h1>About {escape(name, quote=True)}</h1>"
@@ -291,15 +294,16 @@ def site_files(posts: list, picture, name: str = "PlantBot", variety: str = "hou
              "There are no comments, no tracking and no reader counts here.</p></article>")
     files["about/index.html"] = _page(f"About {name}", name, about, at=at).encode()
     newest = max((_iso(p.get("updated") or p["published"]) for p in posts), default="2026-01-01T00:00:00+00:00")
-    feed_id = base + "/" if base else "tag:plantbot-blog,2026:feed"
+    feed_id = base + end if base else "tag:plantbot-blog,2026:feed"
     files["feed.xml"] = ("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<feed xmlns=\"http://www.w3.org/2005/Atom\">"
                          f"<title>{escape(name, quote=True)}'s blog</title><id>{escape(feed_id, quote=True)}</id>"
                          f"<updated>{newest}</updated><author><name>{escape(name, quote=True)}</name></author>"
-                         + (f"<link href=\"{escape(base + '/', quote=True)}\"/>" if base else "")
+                         + (f"<link href=\"{escape(base + end, quote=True)}\"/>" if base else "")
                          + "".join(entries) + "</feed>\n").encode()
     files["style.css"] = STYLE.encode()
     vercel = {"cleanUrls": True}
     if at:  # links say /penny/...; on the blog's own address those map back to the files at the top
+        vercel["trailingSlash"] = False  # a typed /penny/about/ becomes /penny/about, which the rewrite can serve
         vercel["rewrites"] = [{"source": at, "destination": "/"}, {"source": at + "/:path*", "destination": "/:path*"}]
     files["vercel.json"] = json.dumps(vercel).encode()
     return files
