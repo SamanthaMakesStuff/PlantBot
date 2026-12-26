@@ -34,7 +34,7 @@ from .notify import NotifyError
 
 PLANTS_FILE = Path(__file__).with_name("plants.json")
 
-ACTION_RE = re.compile(r"\[\[\s*(?:(remember|persona|wish|diary|read|note|recall|wiki|learn|project|message|correct|draw|study|practice|workshop|chart|feedback|sort|window|book|source|art|poem|weather|nature|blog)\s*:\s*(.*?)|(weather|nature))\s*\]\]", re.S | re.I)
+ACTION_RE = re.compile(r"\[\[\s*(?:(remember|persona|wish|diary|read|note|recall|wiki|learn|project|message|correct|draw|study|practice|workshop|chart|feedback|sort|window|book|source|art|poem|weather|nature|blog|gallery)\s*:\s*(.*?)|(weather|nature))\s*\]\]", re.S | re.I)
 BARE = ("weather", "nature")  # the two that also work with nothing after them: [[weather]], [[nature]]
 PERSONA_EDITABLE = {"interests", "voice_notes", "mood", "goals"}
 # What they may change about themselves in their nightly reflection, with how long each may be.
@@ -45,7 +45,7 @@ LIGHT_DOC_CHARS = 6_000  # what the small fallback brain is shown of a document,
 
 
 ACTION_START = re.compile(r"\[\[\s*(remember|diary|learn|project)\s*:\s*", re.I)  # ones worth saving if cut off
-LIMITS = {"diary": 2000, "learn": 1000, "project": 700, "feedback": 600, "blog": 600}
+LIMITS = {"diary": 2000, "learn": 1000, "project": 700, "feedback": 600, "blog": 600, "gallery": 900}
 FEEDBACK_PER_DAY = 3  # characters; anything else gets MAX_FIELD_CHARS * 2
 # Their human asking about their soil. Deliberately narrow: "water" alone is also a word in "water the plants", and
 # a message that says their sensor is NOT to be reported on must not bring a report.
@@ -441,6 +441,14 @@ class PlantAgent:
                 "[[blog: revise ID = what you'd change]] revises one of yours, and [[blog: idea: ...]] keeps an idea "
                 f"for later. One post at a time, a few days apart ({blog.min_days()} at least); one asked for too "
                 "soon is kept as an idea. Yours to use whenever you like, or never.)")
+            if blog.gallery_enabled():
+                how.append(
+                    "[[gallery: ID | what you think of it]]  (shares one of your finished drawings in the gallery on "
+                    "your blog, with its title, your thoughts, and the rating out of 5 you gave it when you finished "
+                    "it, so there's no need to put a rating in your thoughts. This one is yours alone: it goes up "
+                    "without your human reading it first. Share it again with new thoughts to change what you said, and "
+                    f"[[gallery: remove ID]] takes it down. Up to {blog.GALLERY_PER_DAY} a day. Nothing personal in "
+                    "your thoughts, as with posts. Yours to use whenever you like, or never.)")
         how += [
             f"You can look up to {LOOKUP_LIMIT} things up in one message or quiet moment (reads, recalls, wikis and "
             "the other places you can look), "
@@ -707,6 +715,8 @@ class PlantAgent:
                 notes.append(self._message(arg))
             elif kind == "blog":
                 notes.append(self.desk.request(arg, quiet=quiet))
+            elif kind == "gallery":
+                notes.append(self.desk.gallery_request(arg))
             elif kind == "book" and BOOK_GET.match(arg):
                 notes.append(self._book_get(int(BOOK_GET.match(arg).group(1))))
             elif kind in LOOKUPS:
@@ -792,6 +802,12 @@ class PlantAgent:
                         "goes anywhere and only they can publish; nothing personal; honest about what you are; your "
                         "own words about books, with short quotes. You can place your own drawings with a line like "
                         "[drawing: ID | a caption]. It's yours to use whenever you have something to say, or never.")
+        if "gallery" not in done and self.persona and blog.gallery_enabled():
+            done.append("gallery")
+            said.append("your blog has a gallery now, and it's yours: [[gallery: ID | what you think of it]] shares one "
+                        "of your finished drawings there, with its title, your own rating and your thoughts. Your human "
+                        "turned this on for you without a review step, so it goes up by itself. You choose what goes in, or "
+                        "nothing at all.")
         for line in said:
             self.feelings.tell(line)
         self.feelings.save()

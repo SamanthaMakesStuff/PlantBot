@@ -90,6 +90,9 @@ FIELDS = {
     # blog
     "BLOG": ("blog", "Writing desk", "choice", ["on", "off"], "on",
              "Their writing desk on the Making page. You read every post first, and only you can publish."),
+    "BLOG_GALLERY": ("blog", "Their gallery", "choice", ["off", "on"], "off",
+                     "On, drawings they choose to share go on your blog by themselves, with their thoughts and without "
+                     "waiting for you. You can take any of them down on the Writing desk."),
     "BLOG_MIN_DAYS": ("blog", "Days between new posts, at least", "int", (0, 60), "3",
                       "Revisions don't count. A post asked for too soon is kept on their ideas list."),
     "BLOG_PRIVATE_WORDS": ("blog", "Private words to look out for", "text", (None, 1000, ""), "",
@@ -100,7 +103,8 @@ FIELDS = {
                          "Your blog's GitHub repository, like yourname/plant-blog."),
     "BLOG_GITHUB_TOKEN": ("blog", "Blog token", "secret", None, "",
                           "A fine-grained GitHub token for that one repository, with Contents set to Read and write. "
-                          "Only sent to GitHub, and only when you press Publish, Update or Unpublish."),
+                          "Only sent to GitHub: when you press Publish, Update or Unpublish, when their gallery "
+                          "changes, and to rebuild pages already on your blog when its look or address changes."),
     "BLOG_SITE_URL": ("blog", "Blog site address", "text",
                       (r"https://[A-Za-z0-9.-]{1,253}(/[A-Za-z0-9._~/-]*)?", 300, "https://plant-blog.vercel.app"), "",
                       "The address Vercel gives you. Used for links and the feed."),

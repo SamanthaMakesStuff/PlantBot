@@ -12,10 +12,16 @@ books, with only short quotes.
 - Checks (`checks`) never block: they highlight private words, long quotes and senses they don't have, for their human.
 - Their human's actions (notes, ask for changes, edit, drawings, approve, set aside, publish, update, unpublish, remove)
   change nothing about their feelings: their mood must never depend on decisions about a post. They are told plainly.
-- Nothing here touches the network except publish, update and unpublish, which go through blogsite.GitHub.
+- Their gallery (`[[gallery: ID | their thoughts]]`, `[[gallery: remove ID]]`): drawings they choose to share, with
+  the title, their own rating and their thoughts. It has no review step, so it's off until their human turns it on
+  (BLOG_GALLERY); the scheduler then puts them on the blog by itself (`sync_gallery`). Anything that uses a private
+  word is held for their human instead, who can take any drawing down. Sharing changes nothing about their feelings.
+- Nothing here touches the network except publish, update, unpublish and `sync_gallery` (the gallery, and rebuilding
+  the pages after a new design, address or logo), which go through blogsite.GitHub.
 
 Saved in data/blog/<id>/ (post.md, meta.json, notes.json, versions/NNN.json), indexed in data/blog/index.json, with
-their ideas in data/blog/ideas.json. Standard library only.
+their ideas in data/blog/ideas.json and their gallery in data/blog/gallery.json. An optional data/blog/logo.png is the
+blog's logo. Standard library only.
 """
 from __future__ import annotations
 
@@ -48,6 +54,11 @@ WRITE_TOKENS = 4000
 LONG_QUOTE_WORDS = 25
 SHINGLE = 12
 ID_RE = re.compile(r"^[a-z0-9-]{1,80}$")
+GALLERY_PER_DAY = 3  # drawings shared (or thoughts changed) a day
+MAX_GALLERY = 120
+THOUGHTS_CHARS = 800
+GALLERY_RETRY = 3600  # after GitHub said no, try again an hour later
+MAX_LOGO_BYTES = 1_000_000
 SENSES = re.compile(  # a short, fixed list: senses they don't have
     r"\bI(?:'d| had| have)?\s+(?:smelled|smelt|could smell|heard|could hear|tasted|"
     r"saw (?:outside|out of the window|the (?:sky|garden|street|sun|moon|rain|snow|birds?|clouds?))|"
@@ -74,6 +85,10 @@ def _env(name: str, default: str = "") -> str:
 
 def enabled() -> bool:
     return _env("BLOG", "on").lower() != "off"
+
+
+def gallery_enabled() -> bool:
+    return enabled() and _env("BLOG_GALLERY", "off").lower() == "on"
 
 
 def min_days() -> int:
@@ -136,6 +151,9 @@ class Desk:
         self.dir = Path(agent.mem.dir) / "blog"
         self.index_path = self.dir / "index.json"
         self.ideas_path = self.dir / "ideas.json"
+        self.gallery_path = self.dir / "gallery.json"
+        self.logo_path = self.dir / "logo.png"  # optional: their human can put a logo here
+        self._glock = threading.Lock()  # the gallery is changed by their actions and put online by the scheduler
         self.publishing = threading.Lock()  # one publish, update or unpublish at a time
 
     # ------------------------------------------------------------ files
@@ -333,6 +351,12 @@ class Desk:
                     said += "; an earlier version is on your blog"
             out.append(f"- \"{p.get('title') or p.get('subject', '')}\" (id {p['id']}; started "
                        f"{_stamp_day(p.get('created', ''))}): {said}")
+        shared = self.gallery_items()
+        if shared:
+            out.append("Your gallery: " + "; ".join(
+                f"\"{i['title']}\" (id {i['id']}, shared {_stamp_day(i.get('shared', ''))}"
+                + (", held for your human because it uses a private word" if i["status"] == "held" else "") + ")"
+                for i in shared[-20:]) + ".")
         ideas = self.ideas()
         if ideas:
             out.append("Your blog ideas: " + "; ".join(f"{i['text']} ({_stamp_day(i.get('t', ''))})" for i in ideas) + ".")
@@ -862,11 +886,33 @@ class Desk:
         return blogsite.strip_png(data)
 
     def _commit(self, posts: list, message: str, github=None) -> str:
+        """Builds the whole site (posts and gallery) and commits it. Every commit carries the gallery as it is now,
+        so a post going up never takes a shared drawing down, and the gallery is up to date afterwards."""
         persona = self.agent.persona or {}
+        with self._glock:
+            g = self._gallery()
+        key = self._site_key()
+        shown = [i for i in g["items"] if i.get("status") == "shown"] if gallery_enabled() else []
+        site_gallery = self._site_gallery(shown)
         files = blogsite.site_files(posts, self.picture, persona.get("name", "PlantBot"),
-                                    persona.get("variety", "houseplant"), site_url(), base_path())
+                                    persona.get("variety", "houseplant"), site_url(), base_path(),
+                                    gallery=site_gallery, logo=self.logo())
         gh = github or blogsite.GitHub(repo(), _env("BLOG_GITHUB_TOKEN"))
-        return gh.commit(files, message)
+        sha = gh.commit(files, message)
+        self._gallery_done(g["v"], {i["id"] for i in site_gallery}, key)
+        return sha
+
+    def logo(self):
+        """The blog's own logo, if their human saved one as data/blog/logo.png: a PNG, cleaned like the drawings.
+        None if there isn't one, or it can't be used."""
+        try:
+            if self.logo_path.stat().st_size > MAX_LOGO_BYTES:
+                return None
+            data = blogsite.strip_png(self.logo_path.read_bytes())
+        except (OSError, ValueError):
+            return None
+        size = blogsite.png_size(data)
+        return data if size and 0 < min(size) and max(size) <= blogsite.MAX_IMAGE_SIDE else None
 
     def publish(self, post_id: str, github=None) -> str:
         """Publish an approved post, or update one that's on the blog. Nothing changes on the desk unless GitHub
@@ -908,6 +954,192 @@ class Desk:
         self.agent.feelings.tell(f"your human took your post \"{meta['title']}\" off your blog. It's still on your "
                                  "writing desk.")
 
+    # ------------------------------------------------------------ their gallery
+    def _gallery(self) -> dict:
+        """Their gallery file: items, a version number `v` (one more each change) and `synced`, the version that's
+        on the blog. Call with self._glock held."""
+        g = self._load(self.gallery_path, {})
+        g = g if isinstance(g, dict) else {}
+        items = [i for i in g.get("items", []) if isinstance(i, dict) and ID_RE.match(str(i.get("id", "")))
+                 and i.get("status") in ("shown", "held")]
+        shares = g.get("shares") if isinstance(g.get("shares"), dict) else {}
+        num = lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
+        return {"items": items[:MAX_GALLERY], "v": int(num(g.get("v"))), "synced": int(num(g.get("synced"))),
+                "next_try": float(num(g.get("next_try"))), "shares": shares, "site": str(g.get("site", ""))}
+
+    def _save_gallery(self, g: dict) -> None:
+        self._write(self.gallery_path, g)
+
+    def gallery_items(self) -> list:
+        with self._glock:
+            return self._gallery()["items"]
+
+    def _gallery_private(self, text: str) -> str:
+        for w in private_words():
+            if re.search(r"(?<![\w])" + re.escape(w) + r"(?![\w])", text, re.I):
+                return w
+        return ""
+
+    def gallery_request(self, arg: str) -> str:
+        """Their [[gallery: ID | thoughts]] or [[gallery: remove ID]]. Returns what to tell them."""
+        if not gallery_enabled():
+            return "gallery: your gallery is switched off for now."
+        arg = str(arg or "").strip()
+        m = re.match(r"^(?:remove|take down|take off)\s+([a-z0-9-]{1,80})\s*$", arg, re.I)
+        if m:
+            art_id = m.group(1).lower()
+            with self._glock:
+                g = self._gallery()
+                item = next((i for i in g["items"] if i["id"] == art_id), None)
+                if not item:
+                    return f"gallery: \"{art_id[:40]}\" isn't in your gallery."
+                g["items"] = [i for i in g["items"] if i["id"] != art_id]
+                g["v"] += 1
+                self._save_gallery(g)
+            self.agent.mem.log("blog", f"Took \"{item['title']}\" out of their gallery.")
+            return f"took \"{item['title']}\" out of your gallery. It comes off your blog shortly."
+        m = re.match(r"^([a-z0-9-]{1,80})\s*(?:[|=:]\s*(.*))?$", arg, re.I | re.S)
+        if not m:
+            return "gallery: say which drawing, like [[gallery: ID | what you think of it]]."
+        art_id = m.group(1).lower()
+        known = self.drawings().get(art_id)
+        if not known:
+            return f"gallery: \"{art_id[:40]}\" isn't one of your finished drawings."
+        thoughts = _clean(m.group(2) or "", THOUGHTS_CHARS)
+        title = _clean(known.get("title") or known.get("subject") or art_id, TITLE_CHARS)
+        today = datetime.now().strftime("%Y-%m-%d")
+        with self._glock:
+            g = self._gallery()
+            used = g["shares"].get("n", 0) if g["shares"].get("day") == today else 0
+            if used >= GALLERY_PER_DAY:
+                return f"gallery: that's {GALLERY_PER_DAY} for today already. Your gallery will be here tomorrow."
+            item = next((i for i in g["items"] if i["id"] == art_id), None)
+            if not item and len(g["items"]) >= MAX_GALLERY:
+                return f"gallery: your gallery has room for {MAX_GALLERY} drawings. Take one down first."
+            word = self._gallery_private(title + " " + thoughts)
+            if item:
+                item.update({"title": title, "thoughts": thoughts, "updated": now_stamp()})
+            else:
+                item = {"id": art_id, "title": title, "thoughts": thoughts, "shared": now_stamp(), "online": False}
+                g["items"].append(item)
+            item["status"] = "held" if word else "shown"
+            g["v"] += 1
+            g["shares"] = {"day": today, "n": used + 1}
+            self._save_gallery(g)
+        if word:
+            self.agent.mem.log("blog", f"Shared \"{title}\" in their gallery. It's held for you to look at, because it "
+                                       "uses one of your private words.")
+            return (f"shared \"{title}\" in your gallery. It's held for your human to look at before it goes on your "
+                    "blog, because it uses one of the words on their private list.")
+        self.agent.mem.log("blog", f"Shared \"{title}\" in their gallery" + (f": {thoughts[:300]}" if thoughts else "."))
+        r = known.get("rating")
+        return (f"shared \"{title}\" in your gallery. It goes on your blog shortly"
+                + (f", with the {r} out of 5 you gave it when you finished it." if r else "."))
+
+    def gallery_change(self, art_id: str, action: str) -> str:
+        """Their human: "show" puts up a held drawing, "remove" takes any drawing down. Returns the toast."""
+        with self._glock:
+            g = self._gallery()
+            item = next((i for i in g["items"] if i["id"] == art_id), None)
+            if not item:
+                raise DeskError("That drawing isn't in their gallery.", 404)
+            if action == "show":
+                if item["status"] != "held":
+                    raise DeskError("That drawing is already going on the blog.")
+                item["status"] = "shown"
+            elif action == "remove":
+                g["items"] = [i for i in g["items"] if i["id"] != art_id]
+            else:
+                raise DeskError("That isn't something the gallery can do.", 400)
+            g["v"] += 1
+            self._save_gallery(g)
+        if action == "show":
+            self.agent.mem.log("blog_review", f"You let \"{item['title']}\" go up in their gallery.")
+            self.agent.feelings.tell(f"your human let your drawing \"{item['title']}\" go up in your gallery.")
+            return "Putting it up"
+        self.agent.mem.log("blog_review", f"You took \"{item['title']}\" out of their gallery.")
+        self.agent.feelings.tell(f"your human took your drawing \"{item['title']}\" out of your gallery. It's still "
+                                 "in your sketchbook.")
+        return "Taken down"
+
+    def _site_gallery(self, shown: list) -> list:
+        """The gallery as the site shows it, with their own rating as it is now. Drawings that are gone are left out."""
+        known = self.drawings()
+        out = []
+        for i in shown:
+            d = known.get(i["id"])
+            if not d:
+                continue
+            r = d.get("rating")
+            out.append({"id": i["id"], "title": i.get("title") or d.get("title") or i["id"],
+                        "thoughts": i.get("thoughts", ""), "shared": i.get("shared", ""),
+                        "rating": r if isinstance(r, int) and not isinstance(r, bool) and 1 <= r <= 5 else None})
+        return sorted(out, key=lambda x: x["shared"], reverse=True)
+
+    def _gallery_done(self, v: int, ids: set, key: str) -> None:
+        """After a commit: marks what's on the blog, and tells them about drawings that have just gone up."""
+        with self._glock:
+            g = self._gallery()
+            new = []
+            for i in g["items"]:
+                on = i["id"] in ids and i["status"] == "shown"
+                if on and not i.get("online"):
+                    new.append(i["title"])
+                i["online"] = on
+            if g["v"] == v:
+                g["synced"] = v
+            g["next_try"] = 0
+            g["site"] = key
+            self._save_gallery(g)
+        for t in new:
+            self.agent.feelings.tell(f"your drawing \"{t}\" is in the gallery on your blog now.")
+
+    def _site_key(self) -> str:
+        """What every page depends on besides their words: the design, the blog's address and folder, and its logo."""
+        try:
+            st = self.logo_path.stat()
+            logo = f"{st.st_size}-{st.st_mtime_ns}"
+        except OSError:
+            logo = "none"
+        return f"{blogsite.DESIGN} {site_url()} {base_path()} {logo}"
+
+    def gallery_due(self) -> bool:
+        """Something on the blog needs changing: their gallery, or every page after a new design or address (only
+        what is already on the blog goes out again, so nothing new is published)."""
+        with self._glock:
+            g = self._gallery()
+        online = [i["id"] for i in g["items"] if i.get("online")]
+        stale = g["v"] != g["synced"] or (online and (not gallery_enabled() or not set(online) <= set(self.drawings())))
+        if not stale and g["site"] != self._site_key():
+            stale = bool(online) or any(p.get("live") for p in self.posts())
+        return bool(stale) and time.time() >= g["next_try"]
+
+    def sync_gallery(self, github=None) -> str:
+        """Run by the scheduler: puts their gallery on the blog when it has changed. No brain call, and it doesn't hold
+        the brain's lock. Returns "" (nothing to do), "done" or "failed"."""
+        if not (github or can_publish()) or not self.gallery_due():
+            return ""
+        if not self.publishing.acquire(blocking=False):
+            return ""  # their human is publishing; the next tick tries again
+        try:
+            with self._glock:
+                g = self._gallery()
+            rebuild = g["v"] == g["synced"] and g["site"] != self._site_key()
+            if self._commit(self._live_posts(), "Rebuild the pages" if rebuild else "Gallery", github) and rebuild:
+                self.agent.mem.log("blog_review", "Rebuilt the blog's pages with the new look, address or logo. The posts and "
+                                                  "drawings on it are the same.")
+            return "done"
+        except Exception as e:
+            with self._glock:
+                g = self._gallery()
+                g["next_try"] = time.time() + GALLERY_RETRY
+                self._save_gallery(g)
+            said = str(e) if isinstance(e, PublishError) else type(e).__name__  # PublishError messages hold no secrets
+            self.agent.mem.log("error", f"Their gallery couldn't go on the blog. It tries again in an hour. {said[:200]}")
+            return "failed"
+        finally:
+            self.publishing.release()
+
     # ------------------------------------------------------------ for the page
     def summary(self) -> dict:
         known = self.drawings()
@@ -918,8 +1150,12 @@ class Desk:
             items.append({k: p.get(k) for k in ("id", "title", "subject", "status", "created", "updated", "edited_live")}
                          | {"live": bool(p.get("live")), "published": (p.get("live") or {}).get("at", ""),
                             "thumb": first})
+        with self._glock:
+            g = self._gallery()
+        gallery = [{k: i.get(k) for k in ("id", "title", "thoughts", "shared", "status", "online")}
+                   | {"rating": known.get(i["id"], {}).get("rating")} for i in g["items"] if i["id"] in known][::-1]
         return {"items": items[::-1], "ideas": self.ideas()[::-1], "can_publish": can_publish(),
-                "enabled": enabled(), "site": site_url()}
+                "enabled": enabled(), "site": site_url(), "gallery": gallery, "gallery_on": gallery_enabled()}
 
     def detail(self, post_id: str) -> dict:
         meta = self._need(post_id)

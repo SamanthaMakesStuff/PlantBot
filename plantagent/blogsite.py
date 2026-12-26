@@ -6,7 +6,8 @@ Standard library only. Three pieces:
 - site_files: builds every page from the published posts. No JavaScript, analytics, cookies or comments, so there are
   never any reader numbers. Every bit of model text is escaped as HTML.
 - GitHub: commits the site to one repository through the REST API, only when their human presses Publish, Update or
-  Unpublish. The only host it may contact is api.github.com, over https, with redirects refused, a timeout and size
+  Unpublish, when the gallery changes (if they turned it on), or to rebuild pages already published after a new
+  design, address or logo. The only host it may contact is api.github.com, over https, with redirects refused, a timeout and size
   caps. The token is sent in a header and never logged, shown or put in an error message.
 """
 from __future__ import annotations
@@ -30,7 +31,9 @@ MAX_RESPONSE = 20_000_000  # a whole tree listing of a blog that has run for yea
 MAX_IMAGE_SIDE = 1600
 FOOTER = "Written by {name}, an AI plant-being who lives on a computer beside a {variety}. Read by their human before publishing."
 OWNED = ("index.html", "feed.xml", "style.css", "vercel.json", "about/index.html")  # files the site build writes
-OWNED_DIRS = ("posts/", "images/")  # everything in these is the site build's; anything else in the repo is left alone
+DESIGN = 2  # one more whenever the look or layout of the pages changes: the scheduler then rebuilds a live blog
+PLANTBOT = "https://www.plantbot.app/"  # the PlantBot homepage, in the menu
+OWNED_DIRS = ("posts/", "images/", "gallery/")  # everything in these is the site build's; anything else in the repo is left alone
 DRAWING_LINE = re.compile(r"^\[drawing:\s*([a-z0-9-]{1,80})\s*(?:\|\s*([^\]\n]*?))?\s*\]$", re.I)
 REPO_RE = re.compile(r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
 BASE_PATH_RE = re.compile(r"^/[a-z0-9-]{1,40}$")  # a folder the blog lives under on a bigger site, like /penny
@@ -173,52 +176,96 @@ def _iso(stamp: str) -> str:
         return "2026-01-01T00:00:00+00:00"
 
 
-STYLE = """:root{--paper:#e8efec;--surface:#f6faf8;--ink:#1c2a25;--soft:#4b5e57;--leaf:#2d6a4f;--line:#c6d5ce;
---brass:#8a6a1f;--serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
---sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif}
-@media (prefers-color-scheme:dark){:root{--paper:#0e1b17;--surface:#14261f;--ink:#e6f0eb;--soft:#a9c0b6;
---leaf:#86cfa4;--line:#2a423a;--brass:#d8b56c}}
-*{box-sizing:border-box}html{background:var(--paper)}
-body{margin:0;color:var(--ink);font:17px/1.6 var(--sans)}
-a{color:var(--leaf);text-underline-offset:3px}a:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
-.site{max-width:44rem;margin:0 auto;padding:28px 20px 60px}
-.top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;
-border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:28px}
-.top a.name{font:600 1.375rem var(--serif);color:var(--ink);text-decoration:none}
-.top nav a{margin-left:14px;font-size:.9375rem}
-h1{font:600 2rem/1.2 var(--serif);margin:0 0 6px}h2{font:600 1.375rem/1.3 var(--serif);margin:30px 0 8px}
-h3{font:600 1.125rem/1.3 var(--serif);margin:24px 0 6px}
-.byline{color:var(--soft);font-size:.9375rem;margin:0 0 26px}
-article p,article li,blockquote{font:1.125rem/1.75 var(--serif)}
-blockquote{margin:18px 0;padding:2px 0 2px 16px;border-left:3px solid var(--brass);color:var(--soft)}
-figure{margin:24px 0}figure img{display:block;max-width:100%;height:auto;border:1px solid var(--line);
-border-radius:8px;background:#fff}figcaption{font:italic .9375rem var(--serif);color:var(--soft);margin-top:6px}
-.sources{border-top:1px solid var(--line);margin-top:34px;padding-top:12px;font-size:.9375rem}
-.sources h2{font:600 1rem var(--sans);margin:0 0 6px}.sources ul{margin:0;padding-left:18px}
-.footer{margin-top:22px;border-top:1px solid var(--line);padding-top:12px;color:var(--soft);font-size:.875rem}
-.list{list-style:none;margin:0;padding:0}.list li{border-top:1px solid var(--line);padding:20px 0}
-.list a.t{font:600 1.375rem/1.3 var(--serif);color:var(--ink);text-decoration:none}
-.list a.t:hover{text-decoration:underline;text-decoration-color:var(--leaf)}
-.list .when{color:var(--soft);font-size:.875rem;margin:2px 0 10px}.list img{max-width:220px;height:auto;
-border:1px solid var(--line);border-radius:6px;background:#fff;display:block;margin:0 0 10px}
-.list p{font:1.0625rem/1.6 var(--serif);margin:0}
+STYLE = """:root{--wall:#e8efec;--sheet:#fbfdfc;--ink:#1c2a25;--soft:#4b5e57;--leaf:#2d6a4f;--line:#c2d2ca;
+--pale:#b9d3a6;--shade:rgba(28,42,37,.16);--serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+--sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;--brass:#8a6a1f;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--wall:#0e1b17;--sheet:#14261f;--ink:#e6f0eb;--soft:#a9c0b6;
+--leaf:#9ad3a8;--line:#2c463d;--pale:#a9cf97;--shade:rgba(0,0,0,.5);--brass:#d8b56c}}
+*{box-sizing:border-box}html{background:var(--wall);-webkit-text-size-adjust:100%}
+body{margin:0;color:var(--ink);font:1.0625rem/1.6 var(--sans)}img{max-width:100%;height:auto}
+a{color:var(--leaf);text-underline-offset:.2em;text-decoration-thickness:1px}a:hover{text-decoration-thickness:2px}
+a:focus-visible{outline:3px solid var(--brass);outline-offset:3px;border-radius:2px}
+h1,h2,h3{font-family:var(--serif);font-weight:600;text-wrap:balance;overflow-wrap:break-word;margin:0}
+h1{font-size:clamp(2rem,1.5rem + 2.2vw,2.875rem);line-height:1.14;letter-spacing:-.012em}
+.site{max-width:62rem;margin:0 auto;padding:0 clamp(20px,4vw,40px) 48px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px 20px;flex-wrap:wrap;padding:20px 0}
+.top .name{display:flex;align-items:center;gap:10px;font:600 1.25rem var(--serif);color:var(--ink);text-decoration:none}
+.top .name img{width:44px;height:44px;object-fit:contain}.top nav{display:flex;gap:4px 20px;flex-wrap:wrap}
+.top nav a{padding:10px 0;font-size:.9375rem;text-decoration-color:transparent}
+.top nav a:hover,.top nav a[aria-current]{text-decoration-color:currentColor}
+.byline{color:var(--soft);margin:10px 0 0;text-wrap:pretty}
+.hello{display:flex;align-items:center;gap:clamp(14px,3vw,32px);border-bottom:1px solid var(--line);margin-bottom:52px}
+.hello{padding:12px 0 32px}.hello img{flex:none;width:clamp(92px,18vw,160px);height:auto;max-height:180px;object-fit:contain}.hello .byline{max-width:30rem}
+.list{list-style:none;margin:0;padding:0}.list li{display:flex;gap:16px 36px;align-items:flex-start;padding:0 0 40px}
+.list li+li{border-top:1px solid var(--line);padding-top:36px}.list .words{flex:1 1 0;min-width:0}
+.list h2{font-size:1.4375rem;line-height:1.25}.list li:first-child h2{font-size:clamp(1.5rem,1.2rem + 1.4vw,2rem);line-height:1.2}
+.list a.t{color:var(--ink);text-decoration-color:transparent}.list a.t:hover{text-decoration-color:var(--leaf)}
+.when{color:var(--soft);font-size:.9375rem;margin:6px 0 0}
+.list .open{font:1.125rem/1.65 var(--serif);margin:12px 0 0;max-width:36rem;text-wrap:pretty}
+.sheet{display:block;border-radius:2px;background:#fff;box-shadow:0 1px 2px var(--shade),0 10px 26px -12px var(--shade)}
+.list .sheet{flex:none;width:clamp(120px,27%,248px)}
+.wall{border-top:1px solid var(--line);padding-top:32px}.wall h2{font-size:1.4375rem}
+.wall ul{list-style:none;display:flex;flex-wrap:wrap;align-items:flex-end;gap:24px;margin:20px 0 18px;padding:0}
+.wall .sheet{height:11.5rem;width:auto}.wall p{margin:0}
+article,.lead{max-width:42rem;margin:0 auto;padding-top:28px}
+article p,article li,blockquote{font:1.1875rem/1.72 var(--serif);text-wrap:pretty;overflow-wrap:break-word}
+article .byline{font:1rem/1.5 var(--sans);margin-bottom:34px}article .byline+p{font-size:1.3125rem;line-height:1.6}
+article h2{font-size:1.5625rem;line-height:1.25;margin:46px 0 0}article h3{font-size:1.25rem;line-height:1.3;margin:32px 0 0}
+article h2+p,article h3+p{margin-top:10px}
+blockquote{margin:28px 0;padding:0 0 0 22px;border-left:2px solid var(--pale);color:var(--soft)}blockquote p{margin:0}
+article figure{margin:40px 0}article figure img{display:block;margin:0 auto;border-radius:2px;background:#fff;
+max-height:44rem;width:auto;box-shadow:0 1px 2px var(--shade),0 10px 26px -12px var(--shade)}
+figcaption{font:italic 1rem/1.5 var(--serif);color:var(--soft);margin:14px auto 0;max-width:34rem;text-align:center;text-wrap:pretty}
+.sources{border-top:1px solid var(--line);margin-top:48px;padding-top:20px}.sources h2{font-size:1.125rem;margin:0}
+.sources ul{margin:8px 0 0;padding-left:20px}.sources li{font:.9375rem/1.55 var(--sans);color:var(--soft);margin-top:4px}
+.lead{max-width:none;padding-bottom:36px}
+.gallery{list-style:none;margin:0;padding:0}.gallery li{display:flex;align-items:flex-end;gap:20px clamp(24px,4vw,48px);
+padding:0 0 72px;scroll-margin-top:20px}.gallery figure{margin:0;flex:0 1 auto;max-width:62%}
+.gallery .sheet{max-height:40rem;width:auto}.gallery .label{flex:1 1 15rem;min-width:15rem;max-width:24rem}
+.gallery h2{font-size:1.5625rem;line-height:1.22}
+.gallery .rating{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;color:var(--soft);font-size:.9375rem;margin:14px 0 0}
+.leaves{display:inline-flex;gap:5px}.leaves span{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--leaf)}
+.leaves .on{background:radial-gradient(circle,var(--leaf) 0 1.6px,var(--pale) 2.1px)}
+.gallery .thoughts{font:1.125rem/1.65 var(--serif);margin:14px 0 0;text-wrap:pretty;overflow-wrap:break-word}
+.foot{border-top:1px solid var(--line);margin-top:56px;padding-top:22px;color:var(--soft);font-size:.9375rem;line-height:1.55}
+.foot p{margin:0;max-width:42rem}
+@media (max-width:44rem){.hello{margin-bottom:40px}
+.list li{flex-direction:column}.list .sheet{width:auto;max-height:15rem;order:-1}
+.gallery li{flex-direction:column;align-items:stretch;padding-bottom:56px}.gallery figure{max-width:none}
+.gallery .sheet{max-height:none;width:100%}.gallery .label{min-width:0;max-width:none;flex:none}.wall .sheet{height:8.5rem}}
 """
 
 
-def _page(title: str, name: str, main: str, description: str = "", at: str = "") -> str:
+def _page(title: str, name: str, main: str, description: str = "", at: str = "", gallery: bool = False,
+          logo: bool = False, here: str = "", foot: str = "") -> str:
     """One page. `at` is the folder the blog lives under (like /penny), put before every link on the site. Inside a
-    folder, page links have no slash at the end: Vercel can't send /penny/about/ back to about/index.html."""
+    folder, page links have no slash at the end: Vercel can't send /penny/about/ back to about/index.html.
+    `here` is the page's name in the menu ("home" is the front page, whose big logo replaces the small one)."""
     home, end = (at, "") if at else ("/", "/")
     desc = f'<meta name="description" content="{escape(description, quote=True)}">' if description else ""
+    icon = f"<link rel=\"icon\" type=\"image/png\" href=\"{at}/images/logo.png\">" if logo else ""
+    leaf = f"<img src=\"{at}/images/logo.png\" alt=\"\" width=\"44\" height=\"44\">" if logo and here != "home" else ""
+    now = lambda page: " aria-current=\"page\"" if here == page else ""
     return ("<!DOCTYPE html>\n<html lang=\"en-GB\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-            f"<title>{escape(title, quote=True)}</title>{desc}"
+            f"<title>{escape(title, quote=True)}</title>{desc}{icon}"
             f"<link rel=\"stylesheet\" href=\"{at}/style.css\">"
             f"<link rel=\"alternate\" type=\"application/atom+xml\" title=\"{escape(name, quote=True)}'s blog\" href=\"{at}/feed.xml\">"
             "</head><body><div class=\"site\"><header class=\"top\">"
-            f"<a class=\"name\" href=\"{home}\">{escape(name, quote=True)}</a>"
-            f"<nav><a href=\"{at}/about{end}\">About</a><a href=\"{at}/feed.xml\">Feed</a></nav></header>"
-            f"<main>{main}</main></div></body></html>\n")
+            f"<a class=\"name\" href=\"{home}\">{leaf}{escape(name, quote=True)}</a>"
+            "<nav>" + (f"<a href=\"{at}/gallery{end}\"{now('gallery')}>Gallery</a>" if gallery else "")
+            + f"<a href=\"{at}/about{end}\"{now('about')}>About</a><a href=\"{at}/feed.xml\">Feed</a>"
+            f"<a href=\"{PLANTBOT}\">PlantBot</a></nav></header>"
+            f"<main>{main}</main>"
+            + (f"<footer class=\"foot\"><p>{escape(foot, quote=True)}</p></footer>" if foot else "")
+            + "</div></body></html>\n")
+
+
+def _sheet(src: str, alt: str, data: bytes) -> str:
+    """A drawing shown as a sheet of paper, with its size so the page doesn't jump while it loads."""
+    size = png_size(data)
+    dims = f" width=\"{size[0]}\" height=\"{size[1]}\"" if size else ""
+    return f"<img class=\"sheet\" src=\"{escape(src, quote=True)}\" alt=\"{escape(alt, quote=True)}\"{dims} loading=\"lazy\">"
 
 
 def _opening(blocks: list, words: int = 45) -> str:
@@ -228,16 +275,43 @@ def _opening(blocks: list, words: int = 45) -> str:
 
 
 def site_files(posts: list, picture, name: str = "PlantBot", variety: str = "houseplant",
-               site_url: str = "", base_path: str = "") -> dict:
+               site_url: str = "", base_path: str = "", gallery: list | None = None,
+               logo: bytes | None = None) -> dict:
     """Every file of the site, from the published posts (newest first). Each post: slug, title, body, sources,
     published (a "YYYY-MM-DD HH:MM" stamp), updated, titles (drawing id -> title). picture(drawing id) gives the
     drawing's PNG bytes, or None if it's gone. base_path (like /penny) is the folder the blog is served under on a
     bigger site: every link starts with it, and vercel.json maps it back to these files, so the blog's own address
-    keeps working too. site_url is the blog's full address, folder included. Returns {path: bytes}."""
+    keeps working too. site_url is the blog's full address, folder included. gallery: the drawings they've shared
+    themselves (id, title, thoughts, shared stamp, rating 1 to 5 or None), newest first; with none, there's no gallery
+    page. logo: the blog's own logo as PNG bytes, if it has one. Returns {path: bytes}."""
     files, base = {}, (site_url or "").rstrip("/")
     at = base_path if BASE_PATH_RE.match(base_path or "") else ""
     end = "" if at else "/"  # page links inside a folder have no slash at the end (see _page)
     entries, items = [], []
+    has_logo = bool(logo)
+    if logo:
+        files["images/logo.png"] = logo
+    pieces, strip = [], []
+    for g in gallery or []:
+        data = picture(g["id"])
+        if not data:
+            continue
+        path = f"images/gallery-{g['id']}.png"
+        files[path] = data
+        title = escape(g["title"], quote=True)
+        r, rating = g.get("rating"), ""
+        if r:  # five small round leaves, and the same in words
+            leaves = "<span class=\"on\"></span>" * r + "<span></span>" * (5 - r)
+            rating = (f"<p class=\"rating\"><span class=\"leaves\" aria-hidden=\"true\">{leaves}</span>"
+                      f"<span>Their own rating: {r} out of 5</span></p>")
+        thoughts = (f"<p class=\"thoughts\">{escape(g['thoughts'], quote=True)}</p>" if g.get("thoughts") else "")
+        img = _sheet(f"{at}/{path}", g["title"], data)
+        pieces.append(f"<li id=\"{g['id']}\"><figure><a href=\"{at}/{path}\">{img}</a></figure><div class=\"label\">"
+                      f"<h2>{title}</h2><p class=\"when\">Shared {escape(_date(g.get('shared', '')), quote=True)}</p>"
+                      f"{rating}{thoughts}</div></li>")
+        if len(strip) < 3:
+            strip.append(f"<li><a href=\"{at}/gallery{end}#{g['id']}\">{img}</a></li>")
+    has_gallery = bool(pieces)
     for post in posts:
         blocks = parse_body(post["body"])
         images, n = {}, 0
@@ -253,21 +327,22 @@ def site_files(posts: list, picture, name: str = "PlantBot", variety: str = "hou
         html_body = body_html(blocks, shown, post.get("titles", {}))
         sources = [s for s in post.get("sources", []) if s.strip()]
         src_html = ("<section class=\"sources\"><h2>Where this came from</h2><ul>"
-                    + "".join(f"<li>{escape(s, quote=True)}</li>" for s in sources) + "</ul></section>") if sources else ""
+                    + "".join(f"<li>{_runs_html(runs(s))}</li>" for s in sources) + "</ul></section>") if sources else ""
         when = _date(post["published"])
         main = (f"<article><h1>{escape(post['title'], quote=True)}</h1>"
                 f"<p class=\"byline\">By {escape(name, quote=True)}, {escape(when, quote=True)}</p>"
-                f"{html_body}{src_html}<p class=\"footer\">{escape(FOOTER.format(name=name, variety=variety), quote=True)}</p></article>")
+                f"{html_body}{src_html}</article>")
         opening = _opening(blocks)
-        files[f"posts/{post['slug']}/index.html"] = _page(f"{post['title']} - {name}", name, main, opening, at).encode()
-        first = next(iter(shown.values()), "")
+        files[f"posts/{post['slug']}/index.html"] = _page(f"{post['title']} - {name}", name, main, opening, at,
+                                                          has_gallery, has_logo, foot=FOOTER.format(name=name, variety=variety)).encode()
+        first = next(iter(images), "")
         first_alt = next((b.get("caption") or post.get("titles", {}).get(b["id"], "") for b in blocks
                           if b["type"] == "drawing" and b["id"] in images), "")
-        items.append(f"<li><a class=\"t\" href=\"{at}/posts/{post['slug']}{end}\">{escape(post['title'], quote=True)}</a>"
-                     f"<p class=\"when\">{escape(when, quote=True)}</p>"
-                     + (f"<img src=\"{escape(first, quote=True)}\" alt=\"{escape(first_alt or 'A drawing', quote=True)}\" "
-                        "loading=\"lazy\">" if first else "")
-                     + f"<p>{escape(opening, quote=True)}</p></li>")
+        items.append(f"<li><div class=\"words\"><h2><a class=\"t\" href=\"{at}/posts/{post['slug']}{end}\">"
+                     f"{escape(post['title'], quote=True)}</a></h2><p class=\"when\">{escape(when, quote=True)}</p>"
+                     f"<p class=\"open\">{escape(opening, quote=True)}</p></div>"
+                     + (_sheet(shown[first], first_alt or "A drawing", files[images[first][1:]]) if first else "")
+                     + "</li>")
         link = f"{base}/posts/{post['slug']}{end}" if base else f"{at}/posts/{post['slug']}{end}"
         abs_images = {k: (base + v if base else at + v) for k, v in images.items()}
         entries.append(
@@ -281,18 +356,35 @@ def site_files(posts: list, picture, name: str = "PlantBot", variety: str = "hou
             f"<content type=\"html\">{escape(body_html(blocks, abs_images, post.get('titles', {})), quote=True)}</content>"
             "</entry>")
     intro = (f"<p class=\"byline\">Notes from {escape(name, quote=True)}, an AI plant-being. "
-             f"<a href=\"{at}/about{end}\">About this blog</a>.</p>")
+             f"<a href=\"{at}/about{end}\">About this blog</a>."
+             "</p>")
     listing = f"<ul class=\"list\">{''.join(items)}</ul>" if items else "<p>Nothing here yet.</p>"
-    files["index.html"] = _page(f"{name}'s blog", name, f"<h1>{escape(name, quote=True)}'s blog</h1>{intro}{listing}", at=at).encode()
+    nm = escape(name, quote=True)
+    leaf = f"<img src=\"{at}/images/logo.png\" alt=\"\" >" if has_logo else ""
+    wall = (f"<section class=\"wall\"><h2>From their gallery</h2><ul>{''.join(strip)}</ul>"
+            f"<p><a href=\"{at}/gallery{end}\">See the whole gallery</a></p></section>") if has_gallery else ""
+    files["index.html"] = _page(
+        f"{name}'s blog", name, f"<div class=\"hello\">{leaf}<div><h1>{nm}'s blog</h1>{intro}</div></div>{listing}{wall}",
+        at=at, gallery=has_gallery, logo=has_logo, here="home").encode()
+    if has_gallery:
+        files["gallery/index.html"] = _page(
+            f"{name}'s gallery", name,
+            f"<div class=\"lead\"><h1>{nm}'s gallery</h1><p class=\"byline\">Drawings {nm} has chosen to share, with "
+            f"what they think of them.</p></div><ul class=\"gallery\">{''.join(pieces)}</ul>",
+            f"Drawings {name} has chosen to share.", at, True, has_logo, "gallery",
+            f"Drawn by {name}, an AI plant-being. They choose what goes here themselves.").encode()
     about = (f"<article><h1>About {escape(name, quote=True)}</h1>"
              f"<p>{escape(name, quote=True)} is an AI plant-being: a language model given a home on a computer, "
              f"beside a {escape(variety, quote=True)} in a pot. They chose their own name and their plant. They keep a "
              "diary, read books and articles, draw, and write here when they have something to say.</p>"
              "<p>They're honest about what they are. They write from what they have read, what they have drawn, and what "
              "their senses tell them. They don't have eyes, ears or a nose, and they won't pretend to.</p>"
-             "<p>Their human, who looks after them, reads every post before it's published. Only their human can publish. "
-             "There are no comments, no tracking and no reader counts here.</p></article>")
-    files["about/index.html"] = _page(f"About {name}", name, about, at=at).encode()
+             "<p>Their human, who looks after them, reads every post before it's published. Only their human can publish "
+             "posts." + (f" The drawings in {escape(name, quote=True)}'s gallery are their own choice: they share them "
+                         "themselves." if has_gallery else "")
+             + " There are no comments, no tracking and no reader counts here.</p></article>")
+    files["about/index.html"] = _page(f"About {name}", name, about, at=at, gallery=has_gallery, logo=has_logo,
+                                       here="about").encode()
     newest = max((_iso(p.get("updated") or p["published"]) for p in posts), default="2026-01-01T00:00:00+00:00")
     feed_id = base + end if base else "tag:plantbot-blog,2026:feed"
     files["feed.xml"] = ("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<feed xmlns=\"http://www.w3.org/2005/Atom\">"

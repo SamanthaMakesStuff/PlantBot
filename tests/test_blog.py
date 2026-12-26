@@ -551,6 +551,8 @@ class SiteTests(unittest.TestCase):
         for path in ("index.html", "posts/first/index.html", "about/index.html"):
             html = files[path].decode()
             links = re.findall(r'(?:href|src)="([^"]+)"', html)
+            self.assertEqual(links.count(blogsite.PLANTBOT), 1)  # the one link out, back to the PlantBot homepage
+            links.remove(blogsite.PLANTBOT)
             self.assertTrue(links)
             for link in links:
                 self.assertTrue(link == "/penny" or link.startswith("/penny/"), (path, link))
@@ -753,6 +755,22 @@ class RouteTests(DeskTestBase):
         self.client = Client(self.server.server_address[1])
         self.password = PASSWORD
 
+    def test_gallery_routes(self):
+        add_drawing(self.agent, "leaf-one", title="Leaf one")
+        with mock.patch.dict(os.environ, {"BLOG_PRIVATE_WORDS": "Samantha", "BLOG_GALLERY": "on"}):
+            self.desk.gallery_request("leaf-one | For Samantha.")
+        body = {"id": "leaf-one", "action": "show"}
+        self.assertEqual(self.client.call("POST", "/api/blog/gallery", body)[0], 401)
+        self.client.call("POST", "/api/login", {"password": self.password})
+        for bad in ({"id": "../x", "action": "show"}, {"id": "leaf-one", "action": "explode"}):
+            self.assertEqual(self.client.call("POST", "/api/blog/gallery", bad)[0], 400)
+        code, data, _ = self.client.call("POST", "/api/blog/gallery", body)
+        self.assertEqual((code, data["toast"]), (200, "Putting it up"))
+        self.assertEqual(data["desk"]["gallery"][0]["status"], "shown")
+        code, data, _ = self.client.call("POST", "/api/blog/gallery", {"id": "leaf-one", "action": "remove"})
+        self.assertEqual((code, data["desk"]["gallery"]), (200, []))
+        self.assertEqual(self.client.call("POST", "/api/blog/gallery", {"id": "leaf-one", "action": "remove"})[0], 404)
+
     def test_routes_need_the_password(self):
         post = self.ready_post()
         for method, path, body in (("GET", "/api/blog", None), ("GET", f"/api/blog/{post['id']}", None),
@@ -834,6 +852,233 @@ class PageTests(unittest.TestCase):
         self.assertIn("Publishing\\u2026", js)
         self.assertIn('"desk-problem"', js)
         self.assertIn('setAttribute("role", "alert")', js)
+
+
+class GalleryTests(DeskTestBase):
+    """Their gallery: drawings they share themselves, put on the blog by the scheduler without a review step."""
+
+    def setUp(self):
+        super().setUp()
+        on = mock.patch.dict(os.environ, {"BLOG_GALLERY": "on"})
+        on.start()
+        self.addCleanup(on.stop)
+        add_drawing(self.agent, "leaf-one", title="Leaf one")
+        items = self.agent.studio.items()
+        items[-1]["rating"] = 4
+        self.agent.studio._save(self.agent.studio.index_path, items)
+        self.gh = FakeGitHub()
+        self.hub = blogsite.GitHub("me/plant-blog", TOKEN, self.gh)
+
+    def test_they_share_a_drawing_and_it_goes_up_by_itself(self):
+        said = self.desk.gallery_request("leaf-one | The veins came out <better> than I hoped.")
+        self.assertIn("shared \"Leaf one\"", said)
+        self.assertTrue(self.desk.gallery_due())
+        self.assertEqual(self.desk.sync_gallery(github=self.hub), "done")
+        self.assertEqual(self.gh.messages(), ["Gallery"])
+        page = self.gh.files["gallery/index.html"].decode()
+        self.assertIn("<h2>Leaf one</h2>", page)
+        self.assertIn("Their own rating: 4 out of 5", page)
+        self.assertIn("&lt;better&gt;", page)  # their words are escaped
+        self.assertNotIn("<better>", page)
+        self.assertIn("images/gallery-leaf-one.png", self.gh.files)
+        self.assertNotIn(b"secret words", self.gh.files["images/gallery-leaf-one.png"])  # metadata stripped
+        self.assertIn('href="/gallery/">Gallery</a>', self.gh.files["index.html"].decode())
+        self.assertTrue(self.desk.gallery_items()[0]["online"])
+        self.assertFalse(self.desk.gallery_due())
+        self.assertEqual(self.desk.sync_gallery(github=self.hub), "")  # nothing new: no commit
+        self.assertTrue(any("in the gallery on your blog now" in n for n in self.agent.feelings.s["notices"]))
+
+    def test_removing_takes_it_down(self):
+        self.desk.gallery_request("leaf-one | Mine.")
+        self.desk.sync_gallery(github=self.hub)
+        self.assertIn("took \"Leaf one\" out of your gallery", self.desk.gallery_request("remove leaf-one"))
+        self.desk.sync_gallery(github=self.hub)
+        self.assertNotIn("gallery/index.html", self.gh.files)
+        self.assertNotIn("images/gallery-leaf-one.png", self.gh.files)
+        self.assertNotIn("Gallery</a>", self.gh.files["index.html"].decode())
+        self.assertEqual(self.desk.gallery_items(), [])
+
+    def test_only_their_own_finished_drawings(self):
+        self.assertIn("isn't one of your finished drawings", self.desk.gallery_request("aic-123 | someone else's"))
+        self.assertIn("say which drawing", self.desk.gallery_request("../etc | no"))
+        self.assertEqual(self.desk.gallery_items(), [])
+
+    def test_a_few_a_day(self):
+        for n in range(blog.GALLERY_PER_DAY):
+            self.assertIn("shared", self.desk.gallery_request(f"leaf-one | thought {n}"))
+        self.assertIn("for today already", self.desk.gallery_request("leaf-one | one more"))
+        self.assertEqual(self.desk.gallery_items()[0]["thoughts"], f"thought {blog.GALLERY_PER_DAY - 1}")
+
+    def test_thoughts_are_capped_and_tags_made_harmless(self):
+        self.desk.gallery_request("leaf-one | [[wish: more]] " + "a" * 2000)
+        t = self.desk.gallery_items()[0]["thoughts"]
+        self.assertLessEqual(len(t), blog.THOUGHTS_CHARS)
+        self.assertNotIn("[[", t)
+
+    def test_a_private_word_holds_it_for_their_human(self):
+        with mock.patch.dict(os.environ, {"BLOG_PRIVATE_WORDS": "Samantha"}):
+            said = self.desk.gallery_request("leaf-one | I drew this for Samantha.")
+            self.assertIn("held", said)
+            self.desk.sync_gallery(github=self.hub)
+            self.assertNotIn("gallery/index.html", self.gh.files)
+            self.assertEqual(self.desk.gallery_change("leaf-one", "show"), "Putting it up")
+            self.desk.sync_gallery(github=self.hub)
+        self.assertIn("gallery/index.html", self.gh.files)
+
+    def test_their_human_can_take_one_down(self):
+        self.desk.gallery_request("leaf-one | Mine.")
+        self.desk.sync_gallery(github=self.hub)
+        self.assertEqual(self.desk.gallery_change("leaf-one", "remove"), "Taken down")
+        self.desk.sync_gallery(github=self.hub)
+        self.assertNotIn("gallery/index.html", self.gh.files)
+        self.assertTrue(any("took your drawing" in n for n in self.agent.feelings.s["notices"]))
+        with self.assertRaises(DeskError):
+            self.desk.gallery_change("leaf-one", "remove")
+
+    def test_switched_off(self):
+        self.desk.gallery_request("leaf-one | Mine.")
+        self.desk.sync_gallery(github=self.hub)
+        with mock.patch.dict(os.environ, {"BLOG_GALLERY": "off"}):
+            self.assertIn("switched off", self.desk.gallery_request("leaf-one | again"))
+            self.assertTrue(self.desk.gallery_due())  # what's online comes down
+            self.desk.sync_gallery(github=self.hub)
+            self.assertNotIn("gallery/index.html", self.gh.files)
+            self.assertFalse(self.desk.gallery_due())
+
+    def test_a_drawing_removed_from_their_sketchbook_comes_down(self):
+        self.desk.gallery_request("leaf-one | Mine.")
+        self.desk.sync_gallery(github=self.hub)
+        studio = self.agent.studio
+        studio._save(studio.index_path, [i for i in studio.items() if i["id"] != "leaf-one"])
+        self.assertTrue(self.desk.gallery_due())
+        self.desk.sync_gallery(github=self.hub)
+        self.assertNotIn("gallery/index.html", self.gh.files)
+        self.assertFalse(self.desk.gallery_due())
+
+    def test_a_new_design_or_address_rebuilds_a_live_blog_once(self):
+        self.assertFalse(self.desk.gallery_due())  # nothing on the blog yet: nothing to rebuild
+        post = self.ready_post()
+        self.assertFalse(self.desk.gallery_due())
+        self.desk.approve(post["id"])
+        self.assertFalse(self.desk.gallery_due())  # approved isn't published
+        self.desk.publish(post["id"], github=self.hub)
+        self.assertFalse(self.desk.gallery_due())
+        page = self.gh.files["posts/what-the-leaf-taught-me/index.html"]
+        self.desk.edit(post["id"], self.desk.detail(post["id"])["text"].replace("too narrow", "not published yet"))
+        with mock.patch.object(blogsite, "DESIGN", 999):
+            self.assertEqual(self.desk.sync_gallery(github=self.hub), "done")
+            self.assertEqual(self.desk.sync_gallery(github=self.hub), "")
+        self.assertEqual(self.gh.files["posts/what-the-leaf-taught-me/index.html"], page)  # the live version, not the edit
+        with mock.patch.dict(os.environ, {"BLOG_BASE_PATH": "/penny"}):
+            self.assertEqual(self.desk.sync_gallery(github=self.hub), "done")
+        self.assertEqual(self.gh.messages()[-1], "Rebuild the pages")
+        self.assertIn('href="/penny/style.css"', self.gh.files["index.html"].decode())
+
+    def test_off_until_their_human_turns_it_on(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop("BLOG_GALLERY")
+            self.assertFalse(blog.gallery_enabled())
+            self.assertIn("switched off", self.desk.gallery_request("leaf-one | Mine."))
+            self.assertEqual(self.desk.gallery_items(), [])
+            self.agent.settle_in()
+            self.assertFalse(any("gallery" in n for n in self.agent.feelings.s["notices"]))
+        self.agent.settle_in()  # turned on later: they're told then
+        self.assertTrue(any("has a gallery now" in n for n in self.agent.feelings.s["notices"]))
+
+    def test_an_owners_logo_goes_on_the_blog_and_bad_ones_are_ignored(self):
+        self.assertIsNone(self.desk.logo())
+        post = self.ready_post()
+        self.desk.approve(post["id"])
+        self.desk.publish(post["id"], github=self.hub)
+        self.assertNotIn("images/logo.png", self.gh.files)
+        self.desk.logo_path.write_bytes(png(extra=[(b"tEXt", b"Comment\x00secret words")]))
+        self.assertEqual(self.desk.sync_gallery(github=self.hub), "done")  # noticed by itself
+        self.assertNotIn(b"secret words", self.gh.files["images/logo.png"])
+        self.assertEqual(self.desk.sync_gallery(github=self.hub), "")
+        for bad in (b"<svg onload=alert(1)>", png()[:-20], png(w=2000), png() + b"x" * (blog.MAX_LOGO_BYTES + 1)):
+            self.desk.logo_path.write_bytes(bad)
+            self.assertIsNone(self.desk.logo())
+        self.assertEqual(self.desk.sync_gallery(github=self.hub), "done")
+        self.assertNotIn("images/logo.png", self.gh.files)  # and an old one comes down
+
+    def test_no_github_details_means_no_network(self):
+        self.desk.gallery_request("leaf-one | Mine.")
+        self.assertEqual(self.desk.sync_gallery(), "")  # the base class fails the test on any network use
+
+    def test_a_failure_waits_an_hour_and_says_nothing_secret(self):
+        self.desk.gallery_request("leaf-one | Mine.")
+        bad = blogsite.GitHub("me/plant-blog", TOKEN, FakeGitHub(fail_code=500))
+        self.assertEqual(self.desk.sync_gallery(github=bad), "failed")
+        self.assertFalse(self.desk.gallery_due())  # not again straight away
+        log = (self.mem.dir / "activity.jsonl").read_text(encoding="utf-8")
+        self.assertIn("gallery couldn't go on the blog", log)
+        self.assertNotIn("TESTTOKEN", log)
+
+    def test_publishing_a_post_keeps_the_gallery(self):
+        self.desk.gallery_request("leaf-one | Mine.")
+        self.desk.sync_gallery(github=self.hub)
+        post = self.ready_post()
+        self.desk.approve(post["id"])
+        self.desk.publish(post["id"], github=self.hub)
+        self.assertIn("gallery/index.html", self.gh.files)
+        about = self.gh.files["about/index.html"].decode()
+        self.assertIn("they share them themselves", about)
+
+    def test_through_their_action_tag_and_instructions(self):
+        self.brain.replies = ["Here it is. [[gallery: leaf-one | I like the light on this one.]]"]
+        self.agent.chat("Would you share a drawing?")
+        self.assertEqual(self.desk.gallery_items()[0]["thoughts"], "I like the light on this one.")
+        self.assertIn("[[gallery: ID | what you think of it]]", self.agent._system_layers()[0] + "".join(
+            self.agent._system_layers()))
+        self.assertIn("Your gallery: \"Leaf one\" (id leaf-one", self.desk.lines())
+        with mock.patch.dict(os.environ, {"BLOG_GALLERY": "off"}):
+            self.assertNotIn("[[gallery:", "".join(self.agent._system_layers()))
+
+    def test_summary_for_the_page(self):
+        self.desk.gallery_request("leaf-one | Mine.")
+        g = self.desk.summary()["gallery"]
+        self.assertEqual((g[0]["id"], g[0]["rating"], g[0]["status"], g[0]["online"]), ("leaf-one", 4, "shown", False))
+
+
+class GallerySiteTests(unittest.TestCase):
+    def test_no_gallery_no_page_or_link(self):
+        files = blogsite.site_files([], lambda i: png())
+        self.assertNotIn("gallery/index.html", files)
+        self.assertNotIn("Gallery", files["index.html"].decode())
+
+    def test_gallery_under_a_folder(self):
+        g = [{"id": "leaf-one", "title": "Leaf \"one\"", "thoughts": "", "shared": "2026-12-24 10:00", "rating": None}]
+        files = blogsite.site_files([], lambda i: png(), base_path="/penny", gallery=g)
+        page = files["gallery/index.html"].decode()
+        self.assertIn('src="/penny/images/gallery-leaf-one.png"', page)
+        self.assertIn('href="/penny/gallery">Gallery</a>', files["index.html"].decode())
+        self.assertIn("Leaf &quot;one&quot;", page)
+        self.assertIn("Shared 24 December 2026", page)
+        self.assertNotIn("rating", page.split("<ul", 1)[1])  # no rating, no line
+
+    def test_sources_keep_their_italics_and_are_escaped(self):
+        post = {"slug": "a", "title": "A", "published": "2026-12-19 10:00", "body": "x",
+                "sources": ["A letter in *New Phytologist* <script>"]}
+        page = blogsite.site_files([post], lambda i: None)["posts/a/index.html"].decode()
+        self.assertIn("<li>A letter in <em>New Phytologist</em> &lt;script&gt;</li>", page)
+
+    def test_logo_only_when_there_is_one(self):
+        files = blogsite.site_files([], lambda i: png(), base_path="/fern", logo=png())
+        self.assertEqual(files["images/logo.png"], png())
+        self.assertIn('rel="icon" type="image/png" href="/fern/images/logo.png"', files["index.html"].decode())
+        self.assertIn('<img src="/fern/images/logo.png"', files["about/index.html"].decode())
+        files = blogsite.site_files([], lambda i: png())
+        self.assertNotIn("images/logo.png", files)
+        self.assertNotIn("logo.png", files["index.html"].decode())
+
+    def test_rating_leaves_match_the_words(self):
+        g = [{"id": "a", "title": "A", "thoughts": "", "shared": "2026-12-24 10:00", "rating": 3}]
+        page = blogsite.site_files([], lambda i: png(), gallery=g)["gallery/index.html"].decode()
+        self.assertEqual((page.count('<span class="on">'), page.count("<span></span>")), (3, 2))
+        self.assertIn("Their own rating: 3 out of 5", page)
+
+    def test_gallery_files_are_the_sites(self):
+        self.assertIn("gallery/", blogsite.OWNED_DIRS)
 
 
 if __name__ == "__main__":

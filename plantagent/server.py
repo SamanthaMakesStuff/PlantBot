@@ -317,6 +317,21 @@ def make_handler(app: App):
                                                    "ready. The details are in the Activity tab."})
             return self._json(200, {"toast": said[action], "post": desk.detail(post_id), "desk": desk.summary()})
 
+        def _gallery(self, data: dict) -> None:
+            """Their human puts up a held drawing or takes one down. The scheduler does the publishing."""
+            desk = app.agent.desk
+            art_id, action = str(data.get("id", "")), str(data.get("action", ""))
+            if not re.match(r"^[a-z0-9-]{1,80}$", art_id):
+                return self._json(400, {"message": "That isn't a drawing in their gallery."})
+            if action not in ("show", "remove"):
+                return self._json(400, {"message": "That isn't something the gallery can do."})
+            try:
+                with app.lock:
+                    said = desk.gallery_change(art_id, action)
+            except DeskError as e:
+                return self._json(e.code, {"message": str(e)})
+            return self._json(200, {"toast": said, "desk": desk.summary()})
+
         # ------------------------------------------------------------ POST
         def do_POST(self) -> None:
             path = urlparse(self.path).path
@@ -614,6 +629,8 @@ def make_handler(app: App):
 
             if path == "/api/blog":
                 return self._blog(data)
+            if path == "/api/blog/gallery":
+                return self._gallery(data)
 
             if path == "/api/wishes":
                 wid, status = str(data.get("id", "")), data.get("status")

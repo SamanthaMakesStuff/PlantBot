@@ -1191,7 +1191,7 @@ async function loadDesk() {
   const p = $("panel-desk");
   p.textContent = "";
   if (!data.enabled) p.appendChild(el("p", "desk-setup", "The writing desk is off. Turn it on in Settings, under Blog."));
-  if (!data.items.length) p.appendChild(emptyNote(S.name + " hasn't written a post yet. When they do, it waits here for you to read. Nothing goes anywhere until you publish it."));
+  if (!data.items.length) p.appendChild(emptyNote(S.name + " hasn't written a post yet. When they do, it waits here for you to read. No post goes anywhere until you publish it."));
   DESK_GROUPS.forEach(([key, label]) => {
     const mine = data.items.filter((x) => x.status === key);
     if (!mine.length) return;
@@ -1212,6 +1212,7 @@ async function loadDesk() {
     });
     p.appendChild(g);
   });
+  if (data.gallery_on || data.gallery.length) deskGallery(p, data);
   p.appendChild(el("hr", "rule"));
   p.appendChild(el("h2", "desk-h", "Their ideas"));
   p.appendChild(el("p", "soft small", "Things they'd like to write about one day. Yours to read; they keep the list."));
@@ -1222,6 +1223,53 @@ async function loadDesk() {
     p.appendChild(ul);
   }
   if (!data.can_publish) p.appendChild(el("p", "desk-setup", "Add your blog's GitHub details in Settings to publish."));
+}
+
+// Their gallery: drawings they share themselves. They go on the blog without a review, so here you can see each one
+// and take it down, or put up one that was held because it uses a private word.
+function galleryWhen(g, data) {
+  if (g.status === "held") return "Held for you: their title or thoughts use one of your private words";
+  if (g.online) return "On your blog. Shared " + when(g.shared);
+  if (!data.can_publish) return "Shared " + when(g.shared) + ". Goes up once your blog's GitHub details are in Settings";
+  return "Shared " + when(g.shared) + ". Going on your blog in a minute or two";
+}
+
+function deskGallery(p, data) {
+  p.appendChild(el("hr", "rule"));
+  p.appendChild(el("h2", "desk-h", "Their gallery"));
+  p.appendChild(el("p", "soft small", data.gallery_on
+    ? "Drawings they've chosen to share, with their thoughts. They go on your blog by themselves. You can take any of them down."
+    : "Their gallery is off in Settings, so these aren't on your blog."));
+  if (!data.gallery.length) { p.appendChild(el("p", "soft small", "Nothing shared yet.")); return; }
+  data.gallery.forEach((g) => {
+    const row = el("div", "gallery-row");
+    row.appendChild(deskThumb(g.id));
+    const w = el("div");
+    w.appendChild(el("span", "t", g.title));
+    w.appendChild(el("span", "when", galleryWhen(g, data)));
+    if (g.rating) w.appendChild(el("span", "when", "Their own rating: " + g.rating + " out of 5"));
+    if (g.thoughts) w.appendChild(el("p", "thoughts", g.thoughts));
+    const acts = el("div", "acts");
+    const btn = (cls, label, body, ask) => {
+      const b = el("button", cls, label);
+      b.type = "button";
+      b.addEventListener("click", async () => {
+        if (ask && !(await confirmIt(...ask))) return;
+        try {
+          const out = await api("/api/blog/gallery", Object.assign({ id: g.id }, body));
+          toast(out.toast);
+          loadDesk().catch(() => {});
+        } catch (e) { toast(e.message); }
+      });
+      acts.appendChild(b);
+    };
+    if (g.status === "held") btn("primary", "Put it up", { action: "show" });
+    btn("quiet", "Take down", { action: "remove" }, ["Take this drawing out of their gallery?",
+      "\u201C" + g.title + "\u201D comes off your blog. It stays in their sketchbook, and they're told.", "Take down"]);
+    w.appendChild(acts);
+    row.appendChild(w);
+    p.appendChild(row);
+  });
 }
 
 // ------------------------------------------------ the review window
@@ -1638,7 +1686,7 @@ function decideBlock(d) {
     } else box.appendChild(el("p", "", "This post is on your blog, as it is here."));
     if (d.site && post.slug) {
       const a = el("a", "", "Open it on your blog");
-      a.href = d.site + "/posts/" + encodeURIComponent(post.slug) + "/";
+      a.href = d.site + "/posts/" + encodeURIComponent(post.slug);
       a.target = "_blank";
       a.rel = "noopener noreferrer";
       box.appendChild(a);
