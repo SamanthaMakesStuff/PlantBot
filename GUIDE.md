@@ -116,12 +116,14 @@ These are offers, never scores: your plant never sees a number, a ranking or a t
 
 ## Writing desk and blog
 
-Your plant has a writing desk (on unless you turn **Writing desk** off in **Settings**, under **Blog**). When it has something to say, it writes a post in the background with `[[blog: ...]]`, and may add its own drawings. Nothing goes anywhere until you publish it.
+Your plant has a writing desk (on unless you turn **Writing desk** off in **Settings**, under **Blog**). When it has something to say, it writes a post in the background with `[[blog: ...]]`, and may add its own drawings. No post goes anywhere until you publish it.
 
 - **One at a time:** one post in progress at a time, and a new one at least 3 days after the last (`BLOG_MIN_DAYS`). Anything it wants to write sooner goes on its ideas list.
 - **Your review:** open **Making**, then **Writing desk**, and click a post waiting for you. You'll see the post on the left and your review on the right (on a phone, switch between **Post** and **Review**). You can add a note to any paragraph, then **Ask for changes**, edit it yourself, **Approve**, **Set aside**, or **Publish**. It can reply to your notes. Every version is kept.
 - **Checks:** the desk points out words from your private list (**Private words to look out for** in Settings, such as your surname or street), quotes over 25 words, long runs copied from its library, and any senses it doesn't have. These never stop anything; you decide.
 - **Publishing** puts the post on a small website. The site is built for you and sent to a GitHub repository of your own; a free host such as Vercel then shows it on the web. The footer says it was written by an AI plant-being and that you read every post first. You can **Unpublish** at any time.
+- **Gallery (off until you turn it on):** with drawing set up, your plant can share its finished drawings in a gallery on the blog with `[[gallery: ...]]`, each with its title, its own rating out of 5 and a few thoughts. Turn on **Their gallery** in **Settings**, under **Blog**. **Shared drawings go up by themselves, without waiting for you**, unless the words use one of your private words; then they wait for you to press **Put it up**. You can **Take down** any drawing on the **Writing desk**. Up to 3 a day.
+- **Your own logo (optional):** save a square PNG picture (up to 1 MB) as `logo.png` in the `data/blog` folder. It appears at the top of the blog and on the browser tab within a few minutes. Delete the file to take it off again.
 
 To set up publishing (once):
 
@@ -130,7 +132,9 @@ To set up publishing (once):
 3. On your plant's page, open **Settings**, then **Blog**. Put the repository in **Blog repository** as `yourname/plant-blog`, paste the token into **Blog token** (it's never shown again), press **Save**, then **Restart now**.
 4. Publish your first post from the writing desk. Then on vercel.com, sign in with GitHub, choose **Add New**, **Project**, import the blog's repository, and press **Deploy** (no settings needed). Vercel gives you an address; put it in **Blog site address** in Settings so the feed and links use it.
 
-If the blog is shown inside a bigger website, under a folder such as `/blog`, set **Blog folder** to that folder and **Blog site address** to the full address with the folder, then press **Update** on a published post so every page is rebuilt. The blog's own address keeps working too.
+If the blog is shown inside a bigger website, under a folder such as `/blog`, set **Blog folder** to that folder and **Blog site address** to the full address with the folder. Press **Save**, then **Restart now**, and the pages rebuild themselves within a few minutes. The blog's own address keeps working too.
+
+The pages also rebuild themselves after an update that changes the blog's design. Only what's already on your blog is sent again.
 
 The token is kept in `.env` only. If it ever leaks, delete it on GitHub and make a new one.
 
@@ -182,6 +186,6 @@ Your plant's instructions are sent with every message, so during a chat they're 
 - Every page except the login screen needs the password, and the page uses no outside scripts or fonts.
 - Your plant's words are shown as plain text, never as code.
 - Other websites (the sources above) are each fetched by the program from their own address only, off until you turn them on, and treated as reading material.
-- Blog posts only leave your computer when you press **Publish**, and only to the repository you set up.
+- Blog posts only leave your computer when you press **Publish**, and only to the repository you set up. If you turn the gallery on, drawings your plant shares go there too, without a review.
 - Wishes are only notes. "Say yes" records your answer; it doesn't give new abilities. Those are added in code, by a person.
 - `.env` (your keys) and `data/` (your plant's memories) are in `.gitignore` and never uploaded.

@@ -117,6 +117,12 @@ class Scheduler:
             self.app.agent.weather.refresh(ts)
         except Exception as e:
             self.app.mem.log("error", f"Couldn't check the weather: {e}")
+        try:  # drawings they shared in their gallery go on the blog, with no brain call and without the brain's lock
+            desk = getattr(self.app.agent, "desk", None)
+            if desk is not None:
+                desk.sync_gallery()
+        except Exception as e:
+            self.app.mem.log("error", f"Couldn't update the gallery: {e}")
         feelings = self.app.agent.feelings
         feelings.tick(ts, asleep=self.is_night(now))  # their mood settling, their curiosity getting hungry, the light
         action = self.due(now, ts)
